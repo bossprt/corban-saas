@@ -1,4 +1,4 @@
--- Contract test for 20261129120000_bonus_before_full_upfront_v1: when the Bônus of a contract is already received, an
+-- Contract test for 20261130045837_bonus_before_full_upfront_v1: when the Bônus of a contract is already received, an
 -- à vista receipt with the full amount (à vista + Bônus) is a duplicate, so the Bônus is never counted twice; the plain
 -- à vista (without the Bônus) is still accepted. Found by an independent read-only review (Codex, 29/11/2026).
 -- One transaction, rolled back.
