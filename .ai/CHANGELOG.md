@@ -15,6 +15,9 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ## [Unreleased]
 
+### Recebimentos: Bônus baixado antes do À vista cheio não conta duas vezes (29/11/2026)
+- Corrigido (revisão independente do Codex, somente leitura; correção aprovada pelo dono): quando o Bônus de um contrato já foi baixado, um recebimento À vista com o valor cheio (À vista + Bônus) agora fica "Duplicado" e não entra na baixa. Antes ele entrava como "ok" e o Bônus contava duas vezes na receita e no crédito do vendedor. O À vista sem o Bônus continua aceito; a ordem inversa já era protegida. Estorno maior que o recebido continua aceito como divergente (decisão do dono). Migration `20261130045837_bonus_before_full_upfront_v1`; teste `tests/security/bonus-before-full-upfront-contract.sql`.
+
 ### Esteira: produto de cartão só oferece tabela de cartão (13/11/2026)
 - Corrigido (dono, tela da M.S.: contrato do "CARTAO BENEFICIO SAQUE GOV. SP" de 11x escolhido sozinho para "Consig. Pub I — Empréstimo", a única tabela do convênio que cobria o prazo): na importação de contratos pelo PDF da Valor, um produto de cartão só oferece tabelas com "Cartão" no nome e um produto de empréstimo só as outras. Produto sem uma das duas palavras continua oferecendo todas. Sem migration.
 
