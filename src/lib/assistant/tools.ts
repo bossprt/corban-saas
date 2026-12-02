@@ -159,6 +159,7 @@ async function aReceber(ctx: ToolCtx): Promise<ToolResult> {
       total_a_receber: rows.length ? rows[0].total_expected : '0.00',
       divisao_por_origem_parcial: total > rows.length,
       por_origem: [...bySource].map(([origem, v]) => ({ origem, contratos: v.contratos, valor: fmt(v.cents) })),
+      maiores_entre_os_primeiros_200: total > rows.length,
       maiores: [...rows].sort((a, b) => { const d = toCents(b.expected_amount) - toCents(a.expected_amount); return d > BigInt(0) ? 1 : d < BigInt(0) ? -1 : 0 }).slice(0, 10)
         .map(r => ({ contrato: r.reference, cliente: r.client, origem: r.source_name, valor: r.expected_amount })),
     },

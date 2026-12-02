@@ -42,8 +42,16 @@ export function AssistantPanel(props: { orgId: string; userId: string; suggestio
   async function ask(question: string) {
     const q = question.trim()
     if (!q || busy) return
-    const history = [...msgs.filter(m => !m.error).map(m => ({ role: m.role, content: m.content })), { role: 'user' as const, content: q }].slice(-19)
+    // Only answered pairs go back as history: a question whose answer failed is dropped with the error.
+    const pairs: { role: 'user' | 'assistant'; content: string }[] = []
+    for (let i = 0; i + 1 < msgs.length; i++) {
+      if (msgs[i].role === 'user' && msgs[i + 1].role === 'assistant' && !msgs[i + 1].error) {
+        pairs.push({ role: 'user', content: msgs[i].content }, { role: 'assistant', content: msgs[i + 1].content })
+      }
+    }
+    const history = [...pairs, { role: 'user' as const, content: q }].slice(-19)
     while (history.length && history[0].role !== 'user') history.shift()
+    const startedFor = owner.current
     setMsgs(m => [...m, { role: 'user', content: q }])
     setText('')
     setBusy(true)
@@ -53,6 +61,7 @@ export function AssistantPanel(props: { orgId: string; userId: string; suggestio
         body: JSON.stringify({ question_id: crypto.randomUUID(), org_id: props.orgId, history }),
       })
       const data = await res.json().catch(() => ({}))
+      if (owner.current !== startedFor) return // user or company changed meanwhile: the answer is dropped
       if (typeof data.used_month === 'number') setUsage({ used: data.used_month, limit: typeof data.limit === 'number' ? data.limit : usage.limit })
       if (res.status === 409 && data.error === 'empresa_trocada') { setMsgs([{ role: 'assistant', content: REASONS.empresa_trocada, error: true }]); return }
       if (res.ok && typeof data.reply === 'string') {
@@ -62,7 +71,7 @@ export function AssistantPanel(props: { orgId: string; userId: string; suggestio
         setMsgs(m => [...m, { role: 'assistant', content: partial + (REASONS[data.error] ?? REASONS.ai_unavailable), error: true }])
       }
     } catch {
-      setMsgs(m => [...m, { role: 'assistant', content: REASONS.ai_unavailable, error: true }])
+      if (owner.current === startedFor) setMsgs(m => [...m, { role: 'assistant', content: REASONS.ai_unavailable, error: true }])
     } finally {
       setBusy(false)
     }

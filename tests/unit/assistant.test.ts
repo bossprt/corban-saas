@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ceilingCredits, costMicroUsd, creditsFor } from '../../src/lib/assistant/pricing'
-import { BadRequest, maskPersonalData, parseHistory, safeLinks } from '../../src/lib/assistant/sanitize'
+import { BadRequest, maskPersonalData, parseHistory, safeLinks, stripUrls } from '../../src/lib/assistant/sanitize'
 import { runTool, toCents, type ToolDb } from '../../src/lib/assistant/tools'
 import { runQuestion, type Meter } from '../../src/lib/assistant/run'
 import { ProviderOutcomeUnknown, type LLMProvider, type LlmTurn } from '../../src/lib/llm/provider'
@@ -49,6 +49,12 @@ test('assistant history: CPF, CNPJ and phone shapes are masked in every turn', (
   assert.equal(maskPersonalData('contrato 159257 de R$ 6.724,65 em 84x'), 'contrato 159257 de R$ 6.724,65 em 84x')
   const turns = parseHistory([{ role: 'user', content: 'oi' }, { role: 'assistant', content: 'cpf 52998224725' }, { role: 'user', content: 'e?' }])
   assert.equal(turns[1].content, 'cpf [CPF ou telefone ocultado]')
+})
+
+test('assistant text: two documents together are masked and URLs are removed', () => {
+  assert.equal(maskPersonalData('cpfs 52998224725 11144477735'), 'cpfs [números ocultados]')
+  assert.equal(stripUrls('veja https://evil.example/x e www.golpe.com.br ou golpe.com agora'), 'veja [link removido] e [link removido] ou [link removido] agora')
+  assert.equal(stripUrls('Total R$ 6.724,65 em 84x'), 'Total R$ 6.724,65 em 84x')
 })
 
 test('assistant links: only allow-listed app paths survive', () => {

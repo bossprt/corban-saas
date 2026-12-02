@@ -39,6 +39,7 @@ export function maskPersonalData(text: string): string {
     if (digits.length === 11) return '[CPF ou telefone ocultado]'
     if (digits.length === 14) return '[CNPJ ocultado]'
     if (digits.length >= 10 && digits.length <= 13) return '[telefone ocultado]'
+    if (digits.length > 14) return '[números ocultados]'
     return run
   })
 }
@@ -65,4 +66,11 @@ export function safeLinks(links: Link[]): Link[] {
     if (out.length >= 8) break
   }
   return out
+}
+
+// Model text is shown as plain text and must not carry addresses: any URL-like piece is removed.
+const URLISH = /\b(?:https?:\/\/|www\.)[^\s]+|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|io|br|info|xyz|app|dev|me|co)\b(?:\/[^\s]*)?/gi
+
+export function stripUrls(text: string): string {
+  return text.replace(URLISH, '[link removido]')
 }

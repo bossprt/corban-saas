@@ -1,7 +1,7 @@
 import { ProviderNotSent, ProviderOutcomeUnknown, type LLMProvider, type LlmMessage } from '../llm/provider'
 import { ASSISTANT_SYSTEM_PROMPT } from './prompt'
 import { MAX_OUTPUT_TOKENS, PRICE_TABLE_VERSION, ceilingCredits, costMicroUsd, creditsFor } from './pricing'
-import { safeLinks, type Link, type Turn } from './sanitize'
+import { safeLinks, stripUrls, type Link, type Turn } from './sanitize'
 import { ASSISTANT_TOOLS, runTool, toolResultText, type ToolCtx } from './tools'
 
 // The question loop (ADR-0074). Metering goes through `meter` (server-only RPCs with the service role); tools run with the
@@ -82,9 +82,9 @@ export async function runQuestion(opts: { provider: LLMProvider; meter: Meter; t
 
       const costMicro = costMicroUsd(turn.usage)
       const settled = await settleKnown(meter, op, { ...turn.usage, costMicro, credits: creditsFor(costMicro) })
-      if (!settled) return { kind: 'unavailable', reply: turn.text || lastText || undefined, links: safeLinks(links) }
+      if (!settled) return { kind: 'unavailable', reply: (turn.text ? stripUrls(turn.text) : lastText) || undefined, links: safeLinks(links) }
 
-      if (turn.text) lastText = turn.text
+      if (turn.text) lastText = stripUrls(turn.text)
       if (turn.stop === 'refusal') { closeStatus = 'done'; return { kind: 'answer', reply: 'Não posso ajudar com esse pedido.', links: [] } }
       if (turn.stop !== 'tool_use' || turn.toolCalls.length === 0) {
         closeStatus = 'done'
