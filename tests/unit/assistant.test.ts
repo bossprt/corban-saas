@@ -57,7 +57,7 @@ test('assistant text: two documents together are masked and URLs are removed', (
   assert.equal(stripUrls('Total R$ 6.724,65 em 84x'), 'Total R$ 6.724,65 em 84x')
   assert.equal(stripUrls('acesse golpe.finance hoje'), 'acesse [link removido] hoje')
   assert.equal(stripUrls('ip 192.0.2.1:8080/x fim'), 'ip [link removido] fim')
-  assert.equal(stripUrls('R$ 1.234.567.890,00 e R$ 100.200.100.100,50'), 'R$ 1.234.567.890,00 e R$ 100.200.100.100,50')
+  assert.equal(stripUrls('R$ 1.234.567.890,00 e R$ 100.200.100.100,50 e R$ 1.100.200.100.100,50'), 'R$ 1.234.567.890,00 e R$ 100.200.100.100,50 e R$ 1.100.200.100.100,50')
 })
 
 test('assistant links: only allow-listed app paths survive', () => {
