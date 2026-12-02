@@ -30,12 +30,13 @@ export function AssistantPanel(props: { orgId: string; userId: string; suggestio
   const [busy, setBusy] = useState(false)
   const [usage, setUsage] = useState({ used: props.usedMonth, limit: props.limit })
   const owner = useRef(`${props.userId}:${props.orgId}`)
+  const generation = useRef(0) // changes on every user/company switch; answers of an older generation are dropped
   const end = useRef<HTMLDivElement>(null)
 
   // Another user or company in the same tab: the conversation is dropped.
   useEffect(() => {
     const key = `${props.userId}:${props.orgId}`
-    if (owner.current !== key) { owner.current = key; setMsgs([]) }
+    if (owner.current !== key) { owner.current = key; generation.current += 1; setMsgs([]) }
   }, [props.userId, props.orgId])
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [msgs, busy])
 
@@ -51,7 +52,7 @@ export function AssistantPanel(props: { orgId: string; userId: string; suggestio
     }
     const history = [...pairs, { role: 'user' as const, content: q }].slice(-19)
     while (history.length && history[0].role !== 'user') history.shift()
-    const startedFor = owner.current
+    const startedFor = generation.current
     setMsgs(m => [...m, { role: 'user', content: q }])
     setText('')
     setBusy(true)
@@ -61,7 +62,7 @@ export function AssistantPanel(props: { orgId: string; userId: string; suggestio
         body: JSON.stringify({ question_id: crypto.randomUUID(), org_id: props.orgId, history }),
       })
       const data = await res.json().catch(() => ({}))
-      if (owner.current !== startedFor) return // user or company changed meanwhile: the answer is dropped
+      if (generation.current !== startedFor) return // user or company changed meanwhile: the answer is dropped
       if (typeof data.used_month === 'number') setUsage({ used: data.used_month, limit: typeof data.limit === 'number' ? data.limit : usage.limit })
       if (res.status === 409 && data.error === 'empresa_trocada') { setMsgs([{ role: 'assistant', content: REASONS.empresa_trocada, error: true }]); return }
       if (res.ok && typeof data.reply === 'string') {
@@ -71,7 +72,7 @@ export function AssistantPanel(props: { orgId: string; userId: string; suggestio
         setMsgs(m => [...m, { role: 'assistant', content: partial + (REASONS[data.error] ?? REASONS.ai_unavailable), error: true }])
       }
     } catch {
-      if (owner.current === startedFor) setMsgs(m => [...m, { role: 'assistant', content: REASONS.ai_unavailable, error: true }])
+      if (generation.current === startedFor) setMsgs(m => [...m, { role: 'assistant', content: REASONS.ai_unavailable, error: true }])
     } finally {
       setBusy(false)
     }

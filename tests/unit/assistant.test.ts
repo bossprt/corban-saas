@@ -55,6 +55,7 @@ test('assistant text: two documents together are masked and URLs are removed', (
   assert.equal(maskPersonalData('cpfs 52998224725 11144477735'), 'cpfs [números ocultados]')
   assert.equal(stripUrls('veja https://evil.example/x e www.golpe.com.br ou golpe.com agora'), 'veja [link removido] e [link removido] ou [link removido] agora')
   assert.equal(stripUrls('Total R$ 6.724,65 em 84x'), 'Total R$ 6.724,65 em 84x')
+  assert.equal(stripUrls('acesse golpe.finance hoje'), 'acesse [link removido] hoje')
 })
 
 test('assistant links: only allow-listed app paths survive', () => {
