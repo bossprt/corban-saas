@@ -69,7 +69,7 @@ export function safeLinks(links: Link[]): Link[] {
 }
 
 // Model text is shown as plain text and must not carry addresses: any URL-like piece is removed.
-const URLISH = /\b(?:https?:\/\/|www\.)[^\s]+|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z][a-z0-9-]{1,23}\b(?:\/[^\s]*)?|\b\d{1,3}(?:\.\d{1,3}){3}\b(?::\d{1,5})?(?:\/[^\s]*)?/gi
+const URLISH = /\b(?:https?:\/\/|www\.)[^\s]+|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z][a-z0-9-]{1,23}\b(?:\/[^\s]*)?|\b(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}\b(?!,\d)(?::\d{1,5})?(?:\/[^\s]*)?/gi
 
 export function stripUrls(text: string): string {
   return text.replace(URLISH, '[link removido]')
