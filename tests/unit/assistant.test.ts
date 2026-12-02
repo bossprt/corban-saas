@@ -12,21 +12,32 @@ const PID = '00000000-0000-4000-8000-0000000a1aa1'
 test('assistant pricing: credits round up and integer cost', () => {
   assert.equal(creditsFor(BigInt(0)), 0)
   assert.equal(creditsFor(BigInt(1)), 1)
-  assert.equal(creditsFor(BigInt(10000)), 1)
-  assert.equal(creditsFor(BigInt(10001)), 2)
-  // 1000 in ($4/M) + 500 out ($20/M) + 2000 cache read ($0.20/M) + 100 cache write ($5/M) = 4000 + 10000 + 400 + 500 micro
-  assert.equal(costMicroUsd({ input: 1000, output: 500, cacheRead: 2000, cacheWrite: 100 }), BigInt(14900))
-  assert.equal(costMicroUsd({ input: 1, output: 0, cacheRead: 0, cacheWrite: 0 }), BigInt(4))
+  assert.equal(creditsFor(BigInt(1000)), 1)
+  assert.equal(creditsFor(BigInt(1001)), 2)
+  // 1000 in ($0.10/M) + 500 out ($0.50/M) + 2000 cache read ($0.01/M) + 100 cache write ($0.125/M) = 100 + 250 + 20 + 12.5 micro, rounded up
+  assert.equal(costMicroUsd({ input: 1000, output: 500, cacheRead: 2000, cacheWrite: 100 }), BigInt(383))
+  assert.equal(costMicroUsd({ input: 1, output: 0, cacheRead: 0, cacheWrite: 0 }), BigInt(1))
   assert.equal(costMicroUsd({ input: 0, output: 0, cacheRead: 1, cacheWrite: 0 }), BigInt(1))
   assert.throws(() => costMicroUsd({ input: -1, output: 0, cacheRead: 0, cacheWrite: 0 }))
 })
 
+test('assistant pricing: prompts above 100K tokens use the 5x rate card', () => {
+  assert.equal(costMicroUsd({ input: 100_000, output: 0, cacheRead: 0, cacheWrite: 0 }), BigInt(10000))
+  assert.equal(costMicroUsd({ input: 100_001, output: 0, cacheRead: 0, cacheWrite: 0 }), BigInt(50001))
+  // the threshold counts the whole prompt, cached parts included
+  assert.equal(costMicroUsd({ input: 1, output: 1000, cacheRead: 100_000, cacheWrite: 0 }), BigInt(1 + 2500 + 5000))
+})
+
 test('assistant pricing: the reserved budget covers the real cost of the counted request', () => {
-  const counted = 15_000
-  const ceiling = ceilingCredits(counted)
-  const worstReal = creditsFor(costMicroUsd({ input: 0, output: 2000, cacheRead: 0, cacheWrite: counted }))
-  assert.ok(ceiling >= worstReal, `${ceiling} >= ${worstReal}`)
+  for (const counted of [0, 15_000, 90_000, 95_000, 100_000, 400_000]) {
+    const ceiling = ceilingCredits(counted)
+    const prompt = Math.ceil((counted * 11) / 10) + 256
+    const worstReal = creditsFor(costMicroUsd({ input: 0, output: 2000, cacheRead: 0, cacheWrite: prompt }))
+    assert.ok(ceiling >= worstReal, `${counted}: ${ceiling} >= ${worstReal}`)
+  }
   assert.ok(ceilingCredits(0) >= 1)
+  // the biggest prompt the model accepts (1M tokens) still fits the 5,000-credit bound of one reservation
+  assert.ok(ceilingCredits(1_000_000) <= 5000, String(ceilingCredits(1_000_000)))
 })
 
 test('assistant history: only alternating user/assistant text turns within limits', () => {
@@ -80,7 +91,7 @@ test('assistant money: decimal strings to cents without floating point', () => {
 function fakeDb(rpcData: Record<string, unknown>): ToolDb & { calls: { fn: string; args: Record<string, unknown> }[] } {
   const calls: { fn: string; args: Record<string, unknown> }[] = []
   const chain = (rows: unknown[]) => {
-    const q: any = { select: () => q, eq: () => q, in: () => q, lt: () => q, order: () => q, limit: () => q,
+    const q: Record<string, unknown> = { select: () => q, eq: () => q, in: () => q, lt: () => q, order: () => q, limit: () => q,
       then: (r: (v: unknown) => unknown) => r({ data: rows, error: null, count: rows.length }) }
     return q
   }
@@ -95,18 +106,18 @@ test('assistant tools: company id comes from the server and CPF never leaves', a
   const db = fakeDb({ contract_list: { total: 40, sums: { released: '9000.00', requested: '10000.00' }, rows: [
     { id: PID, external_proposal_id: '159257', full_name: 'CLIENTE TESTE', cpf: '52998224725', situation: 'paid', released_amount: '6724.65', bank_id: 'b1', created_at: '2026-11-23T10:00:00Z' },
   ] } })
-  const r = await runTool('buscar_contratos', { banco: 'daycoval', texto: 'cliente', p_org: 'other-org' } as any, { db, org: ORG })
+  const r = await runTool('buscar_contratos', { banco: 'daycoval', texto: 'cliente', p_org: 'other-org' } as unknown as Parameters<typeof runTool>[1], { db, org: ORG })
   assert.equal(db.calls[0].args.p_org, ORG)
-  assert.equal((db.calls[0].args.p_filters as any).banco, 'b1')
+  assert.equal((db.calls[0].args.p_filters as Record<string, unknown>).banco, 'b1')
   const text = JSON.stringify(r)
   assert.ok(!text.includes('52998224725'))
   assert.equal(r.data.total_contratos, 40)
   assert.equal(r.data.lista_parcial, true)
-  assert.equal((r.data.contratos as any[])[0].banco, 'Daycoval')
+  assert.equal((r.data.contratos as Record<string, unknown>[])[0].banco, 'Daycoval')
 })
 
 function turn(partial: Partial<LlmTurn>): LlmTurn {
-  return { model: 'claude-opus-5-5', stop: 'end', text: '', toolCalls: [], assistantContent: [], usage: { input: 100, output: 50, cacheRead: 0, cacheWrite: 0 }, ...partial }
+  return { model: 'claude-haiku-5-5', stop: 'end', text: '', toolCalls: [], assistantContent: [], usage: { input: 100, output: 50, cacheRead: 0, cacheWrite: 0 }, ...partial }
 }
 
 function fakeMeter(opts: { refuseAt?: number } = {}) {
@@ -124,7 +135,7 @@ function fakeMeter(opts: { refuseAt?: number } = {}) {
 function fakeProvider(turns: (LlmTurn | Error)[]): LLMProvider & { payloads: unknown[] } {
   const payloads: unknown[] = []
   return {
-    model: 'claude-opus-5-5', payloads,
+    model: 'claude-haiku-5-5', payloads,
     countInputTokens: async () => 1000,
     send: async req => { payloads.push(JSON.parse(JSON.stringify(req.messages))); const t = turns.shift(); if (!t) throw new Error('no more'); if (t instanceof Error) throw t; return t },
     toolResults: results => ({ role: 'user', content: results.map(r => ({ type: 'tool_result', tool_use_id: r.id, content: r.content })) }),

@@ -1,17 +1,17 @@
 -- AI assistant, stage 1 (read-only assistant; plan docs/superpowers/plans/2026-12-02-assistente-ia-etapa1.md, ADR-0074).
 -- Who may use it: the company switch (ai_assistant_settings) and one row per user enabled by the company admin
--- (ai_assistant_members), each with a monthly credit limit; the company has a mandatory monthly cap (<= 5000).
+-- (ai_assistant_members), each with a monthly credit limit; the company has a mandatory monthly cap (<= 50000).
 -- Metering is server-only: begin/reserve/settle/reconcile run only as service_role, with the org and user taken from the
 -- server-verified session (begin/reserve re-check access) or from the operation itself (settle/reconcile never re-check,
 -- so a cost already incurred is always recorded). One unresolved paid call per user on the whole platform.
 -- Effective credits of an operation = reconciled ?? settled ?? reserved. Operations and events are append-only.
 -- Lock order in every function that touches the budget: user (global) -> organization -> row.
--- 1 credit = US$ 0.01 of provider cost (cost kept apart in micro-USD).
+-- 1 credit = US$ 0.001 of provider cost (cost kept apart in micro-USD).
 
 create table public.ai_assistant_settings(
   organization_id uuid primary key references public.organizations(id) on delete cascade,
   enabled boolean not null default false,
-  monthly_cap_credits integer not null default 2000 check (monthly_cap_credits between 0 and 5000),
+  monthly_cap_credits integer not null default 20000 check (monthly_cap_credits between 0 and 50000),
   updated_at timestamptz not null default now(),
   updated_by uuid references auth.users(id) on delete set null
 );
@@ -20,7 +20,7 @@ create table public.ai_assistant_members(
   organization_id uuid not null references public.organizations(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,
   enabled boolean not null default false,
-  monthly_limit_credits integer not null default 50 check (monthly_limit_credits between 0 and 5000),
+  monthly_limit_credits integer not null default 500 check (monthly_limit_credits between 0 and 50000),
   updated_at timestamptz not null default now(),
   updated_by uuid references auth.users(id) on delete set null,
   primary key (organization_id, user_id)
@@ -298,7 +298,7 @@ create or replace function public.ai_assistant_set_org(p_org uuid, p_enabled boo
 language plpgsql security definer set search_path = '' as $$
 begin
   if auth.uid() is null or p_org is null or not public.has_active_organization_role(p_org, array['admin']) then raise exception 'not_authorized'; end if;
-  if p_enabled is null or p_monthly_cap is null or p_monthly_cap not between 0 and 5000 then raise exception 'ai_invalid_request'; end if;
+  if p_enabled is null or p_monthly_cap is null or p_monthly_cap not between 0 and 50000 then raise exception 'ai_invalid_request'; end if;
   perform private.ai_lock_org(p_org);
   insert into public.ai_assistant_settings(organization_id, enabled, monthly_cap_credits, updated_by)
   values (p_org, p_enabled, p_monthly_cap, auth.uid())
@@ -310,7 +310,7 @@ create or replace function public.ai_assistant_set_member(p_org uuid, p_user uui
 language plpgsql security definer set search_path = '' as $$
 begin
   if auth.uid() is null or p_org is null or not public.has_active_organization_role(p_org, array['admin']) then raise exception 'not_authorized'; end if;
-  if p_user is null or p_enabled is null or p_monthly_limit is null or p_monthly_limit not between 0 and 5000 then raise exception 'ai_invalid_request'; end if;
+  if p_user is null or p_enabled is null or p_monthly_limit is null or p_monthly_limit not between 0 and 50000 then raise exception 'ai_invalid_request'; end if;
   if not exists (select 1 from public.organization_memberships m where m.organization_id = p_org and m.user_id = p_user and m.status = 'active') then
     raise exception 'ai_not_member';
   end if;
@@ -329,7 +329,7 @@ begin
   if auth.uid() is null or p_org is null or not public.has_active_organization_role(p_org, array['admin']) then raise exception 'not_authorized'; end if;
   return query
   select m.user_id, u.email::text, nullif(btrim(coalesce(u.raw_user_meta_data->>'full_name', u.raw_user_meta_data->>'name', '')), ''),
-         m.role, coalesce(a.enabled, false), coalesce(a.monthly_limit_credits, 50), private.ai_used(p_org, m.user_id, private.ai_month())
+         m.role, coalesce(a.enabled, false), coalesce(a.monthly_limit_credits, 500), private.ai_used(p_org, m.user_id, private.ai_month())
   from public.organization_memberships m
   join auth.users u on u.id = m.user_id
   left join public.ai_assistant_members a on a.organization_id = p_org and a.user_id = m.user_id
@@ -343,7 +343,7 @@ begin
   if auth.uid() is null or p_org is null or not public.has_active_organization_role(p_org, array['admin']) then raise exception 'not_authorized'; end if;
   return coalesce((select jsonb_build_object('enabled', s.enabled, 'monthly_cap', s.monthly_cap_credits)
                    from public.ai_assistant_settings s where s.organization_id = p_org),
-                  jsonb_build_object('enabled', false, 'monthly_cap', 2000))
+                  jsonb_build_object('enabled', false, 'monthly_cap', 20000))
          || jsonb_build_object('org_used', private.ai_used(p_org, null, private.ai_month()));
 end $$;
 

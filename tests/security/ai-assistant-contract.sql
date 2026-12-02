@@ -79,13 +79,13 @@ insert into results select 'another user cannot reuse the question id',
 
 create temp table ops (label text, id uuid);
 grant insert, select on ops to service_role;
-insert into ops select 'op1', public.ai_assistant_reserve((select org_a from ids), (select seller_a from ids), (select q1 from ids), 1, 'claude-opus-5-5', 'v1', 8);
+insert into ops select 'op1', public.ai_assistant_reserve((select org_a from ids), (select seller_a from ids), (select q1 from ids), 1, 'claude-haiku-5-5', 'v1', 8);
 insert into results select 'same reservation again returns the same operation',
-  public.ai_assistant_reserve((select org_a from ids), (select seller_a from ids), (select q1 from ids), 1, 'claude-opus-5-5', 'v1', 8) = (select id from ops where label = 'op1');
+  public.ai_assistant_reserve((select org_a from ids), (select seller_a from ids), (select q1 from ids), 1, 'claude-haiku-5-5', 'v1', 8) = (select id from ops where label = 'op1');
 insert into results select 'same attempt with other values conflicts',
-  pg_temp.err(format('select public.ai_assistant_reserve(%L, %L, %L, 1, ''claude-opus-5-5'', ''v1'', 9)', (select org_a from ids), (select seller_a from ids), (select q1 from ids))) like '%ai_reserve_conflict%';
+  pg_temp.err(format('select public.ai_assistant_reserve(%L, %L, %L, 1, ''claude-haiku-5-5'', ''v1'', 9)', (select org_a from ids), (select seller_a from ids), (select q1 from ids))) like '%ai_reserve_conflict%';
 insert into results select 'a second call while one is in flight is refused',
-  pg_temp.err(format('select public.ai_assistant_reserve(%L, %L, %L, 2, ''claude-opus-5-5'', ''v1'', 1)', (select org_a from ids), (select seller_a from ids), (select q1 from ids))) like '%ai_call_in_flight%';
+  pg_temp.err(format('select public.ai_assistant_reserve(%L, %L, %L, 2, ''claude-haiku-5-5'', ''v1'', 1)', (select org_a from ids), (select seller_a from ids), (select q1 from ids))) like '%ai_call_in_flight%';
 insert into results select 'the in-flight rule spans companies (A/B member)',
   (select (public.ai_assistant_begin((select org_a from ids), (select both_ab from ids), (select q3 from ids)))->>'created') = 'true';
 reset role;
@@ -105,7 +105,7 @@ insert into results select 'conflicting settle is refused',
 insert into results select 'negative usage is refused',
   pg_temp.err(format('select public.ai_assistant_settle(%L, ''settled'', -1, 0, 0, 0, 0, 0)', (select id from ops where label = 'op1'))) like '%ai_invalid_request%';
 insert into results select 'disabled member cannot reserve again',
-  pg_temp.err(format('select public.ai_assistant_reserve(%L, %L, %L, 2, ''claude-opus-5-5'', ''v1'', 1)', (select org_a from ids), (select seller_a from ids), (select q1 from ids))) like '%ai_not_enabled%';
+  pg_temp.err(format('select public.ai_assistant_reserve(%L, %L, %L, 2, ''claude-haiku-5-5'', ''v1'', 1)', (select org_a from ids), (select seller_a from ids), (select q1 from ids))) like '%ai_not_enabled%';
 reset role;
 
 select pg_temp.act_as((select admin_a from ids));
@@ -115,25 +115,25 @@ reset role;
 set local role service_role;
 -- limit: used 1 (settled), limit 20 -> 19 more fit, 20 do not
 insert into results select 'reserve beyond the user limit is refused',
-  pg_temp.err(format('select public.ai_assistant_reserve(%L, %L, %L, 2, ''claude-opus-5-5'', ''v1'', 20)', (select org_a from ids), (select seller_a from ids), (select q1 from ids))) like '%ai_limit_reached%';
-insert into ops select 'op2', public.ai_assistant_reserve((select org_a from ids), (select seller_a from ids), (select q1 from ids), 2, 'claude-opus-5-5', 'v1', 19);
+  pg_temp.err(format('select public.ai_assistant_reserve(%L, %L, %L, 2, ''claude-haiku-5-5'', ''v1'', 20)', (select org_a from ids), (select seller_a from ids), (select q1 from ids))) like '%ai_limit_reached%';
+insert into ops select 'op2', public.ai_assistant_reserve((select org_a from ids), (select seller_a from ids), (select q1 from ids), 2, 'claude-haiku-5-5', 'v1', 19);
 select public.ai_assistant_settle((select id from ops where label = 'op2'), 'unknown', 0, 0, 0, 0, 0, 0);
 insert into results select 'unknown counts the full reservation and still blocks new calls',
-  pg_temp.err(format('select public.ai_assistant_reserve(%L, %L, %L, 3, ''claude-opus-5-5'', ''v1'', 1)', (select org_a from ids), (select seller_a from ids), (select q1 from ids))) like '%ai_call_in_flight%';
+  pg_temp.err(format('select public.ai_assistant_reserve(%L, %L, %L, 3, ''claude-haiku-5-5'', ''v1'', 1)', (select org_a from ids), (select seller_a from ids), (select q1 from ids))) like '%ai_call_in_flight%';
 insert into results select 'reconcile with evidence unblocks and replaces the value',
   pg_temp.err(format('select public.ai_assistant_reconcile(%L, 10, 0, 0, 5, 140, 1, ''export console 02/12'')', (select id from ops where label = 'op2'))) = 'ok';
 insert into results select 'a late settle after reconcile conflicts',
   pg_temp.err(format('select public.ai_assistant_settle(%L, ''settled'', 10, 0, 0, 5, 140, 1)', (select id from ops where label = 'op2'))) like '%ai_settle_conflict%';
 insert into results select 'company cap (30) counts every user: A/B member reserve of 29 is refused (seller used 2)',
-  pg_temp.err(format('select public.ai_assistant_reserve(%L, %L, %L, 1, ''claude-opus-5-5'', ''v1'', 29)', (select org_a from ids), (select both_ab from ids), (select q3 from ids))) like '%ai_org_cap_reached%'
-  or pg_temp.err(format('select public.ai_assistant_reserve(%L, %L, %L, 1, ''claude-opus-5-5'', ''v1'', 29)', (select org_a from ids), (select both_ab from ids), (select q3 from ids))) like '%ai_limit_reached%';
+  pg_temp.err(format('select public.ai_assistant_reserve(%L, %L, %L, 1, ''claude-haiku-5-5'', ''v1'', 29)', (select org_a from ids), (select both_ab from ids), (select q3 from ids))) like '%ai_org_cap_reached%'
+  or pg_temp.err(format('select public.ai_assistant_reserve(%L, %L, %L, 1, ''claude-haiku-5-5'', ''v1'', 29)', (select org_a from ids), (select both_ab from ids), (select q3 from ids))) like '%ai_limit_reached%';
 insert into results select 'reconcile of a fresh operation without outcome is refused',
   pg_temp.err(format('select public.ai_assistant_reconcile(%L, 0, 0, 0, 0, 0, 0, ''x'')',
-    public.ai_assistant_reserve((select org_a from ids), (select seller_a from ids), (select q1 from ids), 3, 'claude-opus-5-5', 'v1', 1))) like '%ai_operation_not_stale%';
+    public.ai_assistant_reserve((select org_a from ids), (select seller_a from ids), (select q1 from ids), 3, 'claude-haiku-5-5', 'v1', 1))) like '%ai_operation_not_stale%';
 select public.ai_assistant_close_question((select q1 from ids), 'done');
 insert into results select 'a closed question gets no new reservation',
-  pg_temp.err(format('select public.ai_assistant_reserve(%L, %L, %L, 4, ''claude-opus-5-5'', ''v1'', 1)', (select org_a from ids), (select seller_a from ids), (select q1 from ids))) like '%ai_question_closed%'
-  or pg_temp.err(format('select public.ai_assistant_reserve(%L, %L, %L, 4, ''claude-opus-5-5'', ''v1'', 1)', (select org_a from ids), (select seller_a from ids), (select q1 from ids))) like '%ai_call_in_flight%';
+  pg_temp.err(format('select public.ai_assistant_reserve(%L, %L, %L, 4, ''claude-haiku-5-5'', ''v1'', 1)', (select org_a from ids), (select seller_a from ids), (select q1 from ids))) like '%ai_question_closed%'
+  or pg_temp.err(format('select public.ai_assistant_reserve(%L, %L, %L, 4, ''claude-haiku-5-5'', ''v1'', 1)', (select org_a from ids), (select seller_a from ids), (select q1 from ids))) like '%ai_call_in_flight%';
 insert into results select 'operations are append-only even for the server',
   pg_temp.err(format('update public.ai_usage_operations set reserved_credits = 1 where id = %L', (select id from ops where label = 'op1'))) like '%permission denied%'
   or pg_temp.err(format('update public.ai_usage_operations set reserved_credits = 1 where id = %L', (select id from ops where label = 'op1'))) like '%append_only%';
@@ -146,7 +146,7 @@ insert into results select 'owner path: truncate is blocked by the trigger',
   pg_temp.err('truncate public.ai_usage_events cascade') like '%ai_history_is_append_only%';
 
 -- one unresolved call per user on the whole platform: the A/B member has a call open in A, so B refuses
-insert into ops select 'op_ab', public.ai_assistant_reserve((select org_a from ids), (select both_ab from ids), (select q3 from ids), 1, 'claude-opus-5-5', 'v1', 1);
+insert into ops select 'op_ab', public.ai_assistant_reserve((select org_a from ids), (select both_ab from ids), (select q3 from ids), 1, 'claude-haiku-5-5', 'v1', 1);
 reset role;
 select pg_temp.act_as((select both_ab from ids));
 set local role authenticated;
@@ -156,10 +156,10 @@ reset role;
 set local role service_role;
 select public.ai_assistant_begin((select org_b from ids), (select both_ab from ids), (select q2 from ids));
 insert into results select 'a call open in A blocks a new call in B for the same user',
-  pg_temp.err(format('select public.ai_assistant_reserve(%L, %L, %L, 1, ''claude-opus-5-5'', ''v1'', 1)', (select org_b from ids), (select both_ab from ids), (select q2 from ids))) like '%ai_call_in_flight%';
+  pg_temp.err(format('select public.ai_assistant_reserve(%L, %L, %L, 1, ''claude-haiku-5-5'', ''v1'', 1)', (select org_b from ids), (select both_ab from ids), (select q2 from ids))) like '%ai_call_in_flight%';
 select public.ai_assistant_settle((select id from ops where label = 'op_ab'), 'settled', 1, 0, 0, 1, 24, 1);
 insert into results select 'after it is settled, B accepts the call with its own limits',
-  pg_temp.err(format('select public.ai_assistant_reserve(%L, %L, %L, 1, ''claude-opus-5-5'', ''v1'', 1)', (select org_b from ids), (select both_ab from ids), (select q2 from ids))) = 'ok';
+  pg_temp.err(format('select public.ai_assistant_reserve(%L, %L, %L, 1, ''claude-haiku-5-5'', ''v1'', 1)', (select org_b from ids), (select both_ab from ids), (select q2 from ids))) = 'ok';
 reset role;
 
 -- rate limit: 10 questions per minute per user

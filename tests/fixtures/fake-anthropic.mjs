@@ -30,12 +30,12 @@ createServer((req, res) => {
     const usage = { input_tokens: 300, output_tokens: 80, cache_read_input_tokens: 900, cache_creation_input_tokens: 0 }
     if (Array.isArray(last.content) && last.content[0]?.type === 'tool_result') {
       const data = String(last.content[0].content).slice(0, 400)
-      return res.end(JSON.stringify({ id: 'msg_fake2', type: 'message', role: 'assistant', model: 'claude-opus-5-5', stop_reason: 'end_turn', stop_sequence: null,
+      return res.end(JSON.stringify({ id: 'msg_fake2', type: 'message', role: 'assistant', model: 'claude-haiku-5-5', stop_reason: 'end_turn', stop_sequence: null,
         content: [{ type: 'text', text: `Resposta de teste (IA falsa). Dados recebidos: ${data}` }], usage }))
     }
     const text = typeof last.content === 'string' ? last.content : ''
     const [name, input] = pickTool(text)
-    res.end(JSON.stringify({ id: 'msg_fake1', type: 'message', role: 'assistant', model: 'claude-opus-5-5', stop_reason: 'tool_use', stop_sequence: null,
+    res.end(JSON.stringify({ id: 'msg_fake1', type: 'message', role: 'assistant', model: 'claude-haiku-5-5', stop_reason: 'tool_use', stop_sequence: null,
       content: [{ type: 'tool_use', id: 'toolu_fake1', name, input }], usage }))
   })
 }).listen(port, '127.0.0.1', () => console.log(`fake anthropic on ${port}`))

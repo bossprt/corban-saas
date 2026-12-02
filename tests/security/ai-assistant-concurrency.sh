@@ -44,7 +44,7 @@ insert into public.ai_assistant_members (organization_id, user_id, enabled, mont
 SQL
 
 reserve() { # user question attempt credits
-  docker exec -i "$C" psql -U postgres -At -q -c "set role service_role; select public.ai_assistant_reserve('$ORG', '$1', '$2', $3, 'claude-opus-5-5', 'v1', $4);" >/dev/null 2>&1 && echo ok || echo no
+  docker exec -i "$C" psql -U postgres -At -q -c "set role service_role; select public.ai_assistant_reserve('$ORG', '$1', '$2', $3, 'claude-haiku-5-5', 'v1', $4);" >/dev/null 2>&1 && echo ok || echo no
 }
 begin_q() { docker exec -i "$C" psql -U postgres -At -q -c "set role service_role; select (public.ai_assistant_begin('$ORG', '$1', '$2'))->>'created';" 2>/dev/null || echo err; }
 

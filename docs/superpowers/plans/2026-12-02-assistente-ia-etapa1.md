@@ -8,6 +8,8 @@
 
 **Tech Stack:** Next 16.3 (read `node_modules/next/dist/docs/` for route handlers, `maxDuration`, before coding), React 19, Supabase (Postgres RLS + RPC), `@anthropic-ai/sdk` (new dependency), model `claude-opus-5-5`.
 
+> **Atualização 02/12 (dono):** modelo trocado para `claude-haiku-5-5` (tabela `haiku-5-5@2026-12-02`, duas faixas por tamanho do prompt) e 1 crédito = US$ 0,001; padrões e tetos multiplicados por 10 (empresa 20.000 / máx. 50.000; usuário 500 / máx. 50.000), mesmo valor em dinheiro.
+
 **Spec:** decisions approved by the owner in chat on 02/12/2026 (questions 274–276): side panel on every screen (mockup approved), stage 1 is read-only, admin enables each user, per-user monthly credit limit in stage 1, company kill switch.
 
 ## Global Constraints
