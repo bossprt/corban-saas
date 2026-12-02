@@ -36,7 +36,7 @@ export function AssistantPanel(props: { orgId: string; userId: string; suggestio
   // Another user or company in the same tab: the conversation is dropped.
   useEffect(() => {
     const key = `${props.userId}:${props.orgId}`
-    if (owner.current !== key) { owner.current = key; generation.current += 1; setMsgs([]) }
+    if (owner.current !== key) { owner.current = key; generation.current += 1; setMsgs([]); setText('') }
   }, [props.userId, props.orgId])
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [msgs, busy])
 

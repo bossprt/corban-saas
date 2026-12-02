@@ -56,6 +56,7 @@ test('assistant text: two documents together are masked and URLs are removed', (
   assert.equal(stripUrls('veja https://evil.example/x e www.golpe.com.br ou golpe.com agora'), 'veja [link removido] e [link removido] ou [link removido] agora')
   assert.equal(stripUrls('Total R$ 6.724,65 em 84x'), 'Total R$ 6.724,65 em 84x')
   assert.equal(stripUrls('acesse golpe.finance hoje'), 'acesse [link removido] hoje')
+  assert.equal(stripUrls('ip 192.0.2.1:8080/x fim'), 'ip [link removido] fim')
 })
 
 test('assistant links: only allow-listed app paths survive', () => {
