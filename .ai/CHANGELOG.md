@@ -15,6 +15,11 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ## [Unreleased]
 
+### Assistente de IA, etapa 1: só consulta, liberado por usuário, com limite de créditos (02/12/2026)
+- Adicionado (dono aprovou a imagem, a liberação pelo administrador e o limite já na etapa 1; ADR-0074): botão "Assistente" no topo das telas, com janela lateral que responde perguntas sobre contratos, o que falta receber dos bancos, contratos parados e a comissão do próprio vendedor no mês. Cada pessoa só vê o que já pode ver no sistema. Configuração > Assistente de IA: liga a empresa, teto mensal da empresa e, por usuário, "Pode usar" e limite mensal (desligado por padrão, inclusive para o administrador). Crédito separado no banco antes de cada chamada à IA e acertado pelo consumo real; falha no meio conta a reserva até ser conferida.
+- Segurança: empresa sempre definida pelo servidor; CPF, telefone e anotações não vão para a IA; CPF e telefone digitados são mascarados; links só como botões do sistema; consumo imutável.
+- Migration `20261202210000_ai_assistant_v1`; contrato `tests/security/ai-assistant-contract.sql` (41 verificações) e `tests/security/ai-assistant-concurrency.sh` (pedidos simultâneos: um vencedor); unitários 333/333. Conferido na tela local com uma IA falsa (`tests/fixtures/fake-anthropic.mjs`, só fora de produção) e o banco local.
+
 ### Recebimentos: Bônus baixado antes do À vista cheio não conta duas vezes (29/11/2026)
 - Corrigido (revisão independente do Codex, somente leitura; correção aprovada pelo dono): quando o Bônus de um contrato já foi baixado, um recebimento À vista com o valor cheio (À vista + Bônus) agora fica "Duplicado" e não entra na baixa. Antes ele entrava como "ok" e o Bônus contava duas vezes na receita e no crédito do vendedor. O À vista sem o Bônus continua aceito; a ordem inversa já era protegida. Estorno maior que o recebido continua aceito como divergente (decisão do dono). Migration `20261130045837_bonus_before_full_upfront_v1`; teste `tests/security/bonus-before-full-upfront-contract.sql`.
 

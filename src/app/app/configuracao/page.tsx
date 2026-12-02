@@ -38,6 +38,8 @@ export default async function ConfigurationPage() {
       ? [['Aparência', '/app/configuracao/aparencia', 'Cores e logo da empresa no sistema.'] as [string, string, string]] : []),
     ...(membership.role === 'admin'
       ? [['Bevicred', '/app/configuracao/bevicred', 'Credenciais da empresa no webservice da Bevicred.'] as [string, string, string]] : []),
+    ...(membership.role === 'admin'
+      ? [['Assistente de IA', '/app/configuracao/assistente', 'Quem pode usar o assistente e o limite de créditos de cada um.'] as [string, string, string]] : []),
   ]
   return <section>
     <PageHeader title="Configuração" description={`${organization.name}: o que já está configurado e o que falta antes de o operador trabalhar.`} />

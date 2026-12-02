@@ -16,6 +16,7 @@ import { BillingNotice } from '@/components/shell/BillingNotice'
 import { isPlatformAdmin } from '@/lib/platform.server'
 import { brandCss, logoUrl } from '@/lib/branding'
 import { publicSupabaseEnv } from '@/lib/env'
+import { AssistantPanel } from '@/components/shell/AssistantPanel'
 
 // `show` only decides what the menu offers; every page, action and RPC enforces the role again (a hidden link is not authorization).
 // `module`: the item appears only while that module is on for the company (plan).
@@ -62,7 +63,7 @@ const PORTAL_NAV: NavItem[] = [
 ]
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const { organization, membership, membershipCount, modules, access, billing, user } = await requireAppContext()
+  const { organization, membership, membershipCount, modules, access, billing, user, supabase } = await requireAppContext()
   const portal = isPortalUser(access?.roleKey, modules)
   // Under Hoje: the alert center (supervisor and above, as the page itself requires) and the digitization queue.
   const todayPages = [
@@ -80,6 +81,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ...(key === 'vendas' ? { children: SALES_PAGES } : {}),
     ...(key === 'hoje' ? { children: hoje.length ? hoje : undefined } : {}),
   }))
+  // AI assistant (ADR-0074): the button shows only for a user the company admin enabled; any failure hides it.
+  const { data: aiStatus } = await supabase.rpc('ai_assistant_my_status', { p_org: organization.id })
+  const ai = aiStatus && typeof aiStatus === 'object' ? aiStatus as { reason: string | null; used_month: number | null; limit: number | null } : null
+  const aiEnabled = !!ai && !['ai_not_member', 'ai_org_disabled', 'ai_not_enabled'].includes(ai.reason ?? '')
+  const aiSuggestions = atLeast(membership.role, 'manager')
+    ? ['Quanto falta receber dos bancos?', 'Contratos parados há mais de 5 dias', 'Contratos pagos este mês']
+    : ['Minha comissão do mês', 'Meus contratos parados', 'Meus contratos pagos este mês']
   const initial = (organization.name ?? 'C').trim().charAt(0).toUpperCase()
   // The company's own colors and logo (Configurações > Aparência); only validated #rrggbb colors reach the CSS.
   const look = organization as typeof organization & { brand_color?: string | null; accent_color?: string | null; logo_path?: string | null }
@@ -123,6 +131,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-line bg-surface px-4 md:h-[58px] md:px-8">
           <div className="flex size-8 items-center justify-center rounded-lg bg-brand text-sm font-bold text-white md:hidden" aria-hidden>{initial}</div>
           <CommandPalette nav={items} />
+          {aiEnabled && <AssistantPanel orgId={organization.id} userId={user.id} suggestions={aiSuggestions} usedMonth={ai?.used_month ?? null} limit={ai?.limit ?? null} />}
         </header>
         <main className="min-w-0 flex-1 px-4 pb-24 pt-6 md:px-8 md:pb-10">
           <Suspense fallback={null}><FlashBanner /></Suspense>

@@ -1,0 +1,165 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { ceilingCredits, costMicroUsd, creditsFor } from '../../src/lib/assistant/pricing'
+import { BadRequest, maskPersonalData, parseHistory, safeLinks } from '../../src/lib/assistant/sanitize'
+import { runTool, toCents, type ToolDb } from '../../src/lib/assistant/tools'
+import { runQuestion, type Meter } from '../../src/lib/assistant/run'
+import { ProviderOutcomeUnknown, type LLMProvider, type LlmTurn } from '../../src/lib/llm/provider'
+
+const ORG = '00000000-0000-4000-8000-0000000a1001'
+const PID = '00000000-0000-4000-8000-0000000a1aa1'
+
+test('assistant pricing: credits round up and integer cost', () => {
+  assert.equal(creditsFor(BigInt(0)), 0)
+  assert.equal(creditsFor(BigInt(1)), 1)
+  assert.equal(creditsFor(BigInt(10000)), 1)
+  assert.equal(creditsFor(BigInt(10001)), 2)
+  // 1000 in ($4/M) + 500 out ($20/M) + 2000 cache read ($0.20/M) + 100 cache write ($5/M) = 4000 + 10000 + 400 + 500 micro
+  assert.equal(costMicroUsd({ input: 1000, output: 500, cacheRead: 2000, cacheWrite: 100 }), BigInt(14900))
+  assert.equal(costMicroUsd({ input: 1, output: 0, cacheRead: 0, cacheWrite: 0 }), BigInt(4))
+  assert.equal(costMicroUsd({ input: 0, output: 0, cacheRead: 1, cacheWrite: 0 }), BigInt(1))
+  assert.throws(() => costMicroUsd({ input: -1, output: 0, cacheRead: 0, cacheWrite: 0 }))
+})
+
+test('assistant pricing: the reserved budget covers the real cost of the counted request', () => {
+  const counted = 15_000
+  const ceiling = ceilingCredits(counted)
+  const worstReal = creditsFor(costMicroUsd({ input: 0, output: 2000, cacheRead: 0, cacheWrite: counted }))
+  assert.ok(ceiling >= worstReal, `${ceiling} >= ${worstReal}`)
+  assert.ok(ceilingCredits(0) >= 1)
+})
+
+test('assistant history: only alternating user/assistant text turns within limits', () => {
+  assert.deepEqual(parseHistory([{ role: 'user', content: ' Oi ' }]), [{ role: 'user', content: 'Oi' }])
+  for (const bad of [
+    [], 'x', [{ role: 'system', content: 'a' }], [{ role: 'tool', content: 'a' }],
+    [{ role: 'user', content: 'a', extra: 1 }], [{ role: 'assistant', content: 'a' }],
+    [{ role: 'user', content: 'a' }, { role: 'user', content: 'b' }],
+    [{ role: 'user', content: [{ type: 'tool_result' }] }],
+    Array.from({ length: 21 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: 'a' })),
+    [{ role: 'user', content: 'x'.repeat(4001) }],
+  ]) assert.throws(() => parseHistory(bad), BadRequest)
+})
+
+test('assistant history: CPF, CNPJ and phone shapes are masked in every turn', () => {
+  assert.equal(maskPersonalData('cpf 529.982.247-25 ok'), 'cpf [CPF ou telefone ocultado] ok')
+  assert.equal(maskPersonalData('cpf 529 982 247 25'), 'cpf [CPF ou telefone ocultado]')
+  assert.equal(maskPersonalData('cnpj 11.222.333/0001-81'), 'cnpj [CNPJ ocultado]')
+  assert.equal(maskPersonalData('fone (68) 9262-4106'), 'fone [telefone ocultado]')
+  assert.equal(maskPersonalData('contrato 159257 de R$ 6.724,65 em 84x'), 'contrato 159257 de R$ 6.724,65 em 84x')
+  const turns = parseHistory([{ role: 'user', content: 'oi' }, { role: 'assistant', content: 'cpf 52998224725' }, { role: 'user', content: 'e?' }])
+  assert.equal(turns[1].content, 'cpf [CPF ou telefone ocultado]')
+})
+
+test('assistant links: only allow-listed app paths survive', () => {
+  const out = safeLinks([
+    { label: 'ok', path: `/app/propostas/${PID}` }, { label: 'ok2', path: '/app/financeiro/a-receber' },
+    { label: 'evil', path: 'https://evil.example' }, { label: 'evil2', path: '//evil.example' },
+    { label: 'evil3', path: '/app/propostas/../../x' }, { label: 'js', path: 'javascript:alert(1)' },
+  ])
+  assert.deepEqual(out.map(l => l.label), ['ok', 'ok2'])
+})
+
+test('assistant money: decimal strings to cents without floating point', () => {
+  assert.equal(toCents('1234.56'), BigInt(123456))
+  assert.equal(toCents('0.1'), BigInt(10))
+  assert.equal(toCents('10'), BigInt(1000))
+  assert.equal(toCents('-5.25'), -BigInt(525))
+  assert.equal(toCents('abc'), BigInt(0))
+})
+
+function fakeDb(rpcData: Record<string, unknown>): ToolDb & { calls: { fn: string; args: Record<string, unknown> }[] } {
+  const calls: { fn: string; args: Record<string, unknown> }[] = []
+  const chain = (rows: unknown[]) => {
+    const q: any = { select: () => q, eq: () => q, in: () => q, lt: () => q, order: () => q, limit: () => q,
+      then: (r: (v: unknown) => unknown) => r({ data: rows, error: null, count: rows.length }) }
+    return q
+  }
+  return {
+    calls,
+    rpc: async (fn, args) => { calls.push({ fn, args }); return { data: rpcData[fn] ?? null, error: null } },
+    from: (table: string) => chain(table === 'organization_banks' ? [{ id: 'b1', name: 'Daycoval' }] : []),
+  }
+}
+
+test('assistant tools: company id comes from the server and CPF never leaves', async () => {
+  const db = fakeDb({ contract_list: { total: 40, sums: { released: '9000.00', requested: '10000.00' }, rows: [
+    { id: PID, external_proposal_id: '159257', full_name: 'CLIENTE TESTE', cpf: '52998224725', situation: 'paid', released_amount: '6724.65', bank_id: 'b1', created_at: '2026-11-23T10:00:00Z' },
+  ] } })
+  const r = await runTool('buscar_contratos', { banco: 'daycoval', texto: 'cliente', p_org: 'other-org' } as any, { db, org: ORG })
+  assert.equal(db.calls[0].args.p_org, ORG)
+  assert.equal((db.calls[0].args.p_filters as any).banco, 'b1')
+  const text = JSON.stringify(r)
+  assert.ok(!text.includes('52998224725'))
+  assert.equal(r.data.total_contratos, 40)
+  assert.equal(r.data.lista_parcial, true)
+  assert.equal((r.data.contratos as any[])[0].banco, 'Daycoval')
+})
+
+function turn(partial: Partial<LlmTurn>): LlmTurn {
+  return { model: 'claude-opus-5-5', stop: 'end', text: '', toolCalls: [], assistantContent: [], usage: { input: 100, output: 50, cacheRead: 0, cacheWrite: 0 }, ...partial }
+}
+
+function fakeMeter(opts: { refuseAt?: number } = {}) {
+  const log: string[] = []
+  const meter: Meter = {
+    begin: async () => { log.push('begin'); return { created: true, status: 'open' } },
+    reserve: async (_q, attempt) => { log.push(`reserve${attempt}`); if (opts.refuseAt === attempt) throw new Error('ai_limit_reached'); return `op${attempt}` },
+    settle: async (op, status) => { log.push(`settle:${op}:${status}`) },
+    opStatus: async () => null,
+    close: async (_q, s) => { log.push(`close:${s}`) },
+  }
+  return { meter, log }
+}
+
+function fakeProvider(turns: (LlmTurn | Error)[]): LLMProvider & { payloads: unknown[] } {
+  const payloads: unknown[] = []
+  return {
+    model: 'claude-opus-5-5', payloads,
+    countInputTokens: async () => 1000,
+    send: async req => { payloads.push(JSON.parse(JSON.stringify(req.messages))); const t = turns.shift(); if (!t) throw new Error('no more'); if (t instanceof Error) throw t; return t },
+    toolResults: results => ({ role: 'user', content: results.map(r => ({ type: 'tool_result', tool_use_id: r.id, content: r.content })) }),
+  }
+}
+
+test('assistant loop: one reservation and one settlement per paid call', async () => {
+  const { meter, log } = fakeMeter()
+  const provider = fakeProvider([turn({ stop: 'tool_use', toolCalls: [{ id: 't1', name: 'minha_comissao', input: {} }] }), turn({ text: 'Pronto.' })])
+  const r = await runQuestion({ provider, meter, toolCtx: { db: fakeDb({ seller_dashboard: { seller: false } }), org: ORG }, question: PID, history: [{ role: 'user', content: 'minha comissão' }] })
+  assert.equal(r.kind, 'answer')
+  assert.deepEqual(log, ['begin', 'reserve1', 'settle:op1:settled', 'reserve2', 'settle:op2:settled', 'close:done'])
+})
+
+test('assistant loop: limit reached mid-question stops without another provider call', async () => {
+  const { meter, log } = fakeMeter({ refuseAt: 2 })
+  const provider = fakeProvider([turn({ text: 'Parcial', stop: 'tool_use', toolCalls: [{ id: 't1', name: 'minha_comissao', input: {} }] }), turn({ text: 'nunca' })])
+  const r = await runQuestion({ provider, meter, toolCtx: { db: fakeDb({ seller_dashboard: { seller: false } }), org: ORG }, question: PID, history: [{ role: 'user', content: 'x' }] })
+  assert.equal(r.kind, 'answer')
+  assert.equal(provider.payloads.length, 1)
+  assert.ok(!log.includes('reserve3'))
+})
+
+test('assistant loop: unknown provider outcome is settled as unknown and the loop stops', async () => {
+  const { meter, log } = fakeMeter()
+  const provider = fakeProvider([new ProviderOutcomeUnknown('x')])
+  const r = await runQuestion({ provider, meter, toolCtx: { db: fakeDb({}), org: ORG }, question: PID, history: [{ role: 'user', content: 'x' }] })
+  assert.equal(r.kind, 'unavailable')
+  assert.deepEqual(log, ['begin', 'reserve1', 'settle:op1:unknown', 'close:stopped'])
+})
+
+test('assistant loop: a question already started is not run again', async () => {
+  const { meter } = fakeMeter()
+  meter.begin = async () => ({ created: false, status: 'open' })
+  const provider = fakeProvider([turn({ text: 'x' })])
+  const r = await runQuestion({ provider, meter, toolCtx: { db: fakeDb({}), org: ORG }, question: PID, history: [{ role: 'user', content: 'x' }] })
+  assert.equal(r.kind, 'duplicate')
+  assert.equal(provider.payloads.length, 0)
+})
+
+test('assistant loop: what reaches the provider has no CPF typed by the user', async () => {
+  const { meter } = fakeMeter()
+  const provider = fakeProvider([turn({ text: 'ok' })])
+  const history = parseHistory([{ role: 'user', content: 'cliente cpf 529.982.247-25' }])
+  await runQuestion({ provider, meter, toolCtx: { db: fakeDb({}), org: ORG }, question: PID, history })
+  assert.ok(!JSON.stringify(provider.payloads).includes('529.982.247-25'))
+})
