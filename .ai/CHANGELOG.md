@@ -18,6 +18,7 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 ### Assistente: ajustes do primeiro teste real e páginas mais rápidas ao clicar (02/12/2026)
 - Corrigido (teste do dono em produção): no celular a barra de baixo cobria o campo de digitar do assistente; a janela agora abre por cima de tudo. As respostas não mostram mais asteriscos de Markdown. O assistente recebe a data de hoje (horário de Brasília), então "este mês" e "hoje" filtram certo. A regra do assistente agora proíbe afirmar o que a consulta não trouxe (ele tinha dito "aguardando retorno do banco" sem esse dado).
 - Adicionado: consulta "resumo financeiro" do período, com os mesmos números da Visão geral (contratos pagos, produção, comissão prevista, comissão recebida dos bancos no período e, por banco, prevista e falta receber). Exige permissão financeira; margem e repasse de vendedores ficam de fora.
+- Corrigido (dono): em Contratos, o menu da setinha das últimas linhas abria para baixo, cortado pela tabela; agora flutua por cima da página e abre para cima quando não há espaço embaixo.
 - Alterado (lentidão relatada pelo dono: 0,6 a 1,5 s sem nenhum sinal depois do clique): toda tela do app mostra na hora um esqueleto de "carregando" enquanto o servidor prepara a página; o menu também passa a buscar esse esqueleto antes. No menu lateral, a checagem de administrador da plataforma e a do assistente correm juntas.
 
 ### Assistente de IA só para a equipe da empresa (02/12/2026)
