@@ -1,4 +1,4 @@
--- Contract test for 20261202210000_ai_assistant_v1 (AI assistant stage 1, ADR-0074). One transaction, rolled back.
+-- Contract test for 20261203003522_ai_assistant_v1 (AI assistant stage 1, ADR-0074). One transaction, rolled back.
 --   psql -v ON_ERROR_STOP=1 -f tests/security/ai-assistant-contract.sql
 -- Fixtures created here: company A (seed test company) and company B, users: admin of A, seller of A, member of A and B.
 
