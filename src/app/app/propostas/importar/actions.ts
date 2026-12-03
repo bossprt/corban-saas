@@ -15,7 +15,7 @@ import { bevicredSheet, sameBank, type BevicredMeta, type BevicredRow } from '@/
 import { fetchBevicredProduction } from '@/lib/bevicred.server'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import {
-  CONTRACT_LAYOUTS, MAX_CONTRACT_LINES, matchTable, matchTableByCode, normalize, parseContractSheet,
+  CONTRACT_LAYOUTS, MAX_CONTRACT_LINES, matchTable, matchTableByCode, normalize, parseContractSheet, tableFitsLayout,
   type ContractLine, type HeaderIssue, type LineIssue,
 } from '@/lib/imports/contract-layout'
 import { todaySP } from '@/lib/dates'
@@ -174,13 +174,13 @@ async function resolve(ctx: Ctx, formData: FormData): Promise<{ result: ImportRe
   const bankList = (banks ?? []) as Bank[]
   const bank = bankList[0]
   if (!bank) return { result: { ...result, error: layout.api || layout.provider ? 'A empresa não tem bancos cadastrados.' : `O banco ${layout.bankName} não está cadastrado.` }, resolved: [] }
-  const bankById = new Map(bankList.map(b => [b.id, b]))
+  const bankIdSet = new Set(bankList.map(b => b.id))
   const keyOfBank = (b: Bank) => (b.tech_key ?? b.name).toLowerCase()
 
   type CatRow = { version_id: string; table_name: string; bank_id: string; provider_name: string | null; contract_type_id: string | null }
   const tables = new Map<string, { versionId: string; name: string; types: string[]; bankId: string }>()
   for (const r of (catalog ?? []) as CatRow[]) {
-    if (layout.api ? !bankById.has(r.bank_id) : layout.provider ? !bankById.has(r.bank_id) || normalize(r.provider_name ?? '') !== normalize(layout.provider) : r.bank_id !== bank.id) continue
+    if (!tableFitsLayout(layout, r, bankIdSet, bank.id)) continue
     const t = tables.get(r.version_id) ?? { versionId: r.version_id, name: r.table_name, types: [], bankId: r.bank_id }
     if (r.contract_type_id && !t.types.includes(r.contract_type_id)) t.types.push(r.contract_type_id)
     tables.set(r.version_id, t)
