@@ -524,6 +524,20 @@ export function parseContractSheet(rows: string[][], today: string, layout?: Con
 
 // Match the sheet's "Tabela" against the bank's table names ("NASP - Gov. Acre - Temporário (4 a 7 meses)" for
 // "Temporário (4 a 7 meses)"). Ambiguous matches are refused.
+// The promoter name of the company's Bevicred tables: a contract fetched from Bevicred is matched only against the
+// tables of this promoter.
+export const BEVICRED_PROVIDER = 'Bevicred'
+
+// Which of the company's tables a layout may offer or pick (owner, 03/12/2026): a bank's own layout takes that bank's
+// tables; a promoter layout (Efetiva Mais) and the Bevicred search take the tables of the line's banks under that
+// promoter only, since the same bank under another promoter has its own commission (and often the same bank code).
+export function tableFitsLayout(layout: Pick<ContractLayout, 'api' | 'provider'>, row: { bank_id: string; provider_name: string | null },
+  bankIds: Set<string>, layoutBankId: string): boolean {
+  const provider = layout.api ? BEVICRED_PROVIDER : layout.provider
+  if (!provider) return row.bank_id === layoutBankId
+  return bankIds.has(row.bank_id) && normalize(row.provider_name ?? '') === normalize(provider)
+}
+
 export function matchTable<T extends { name: string }>(sheetName: string, tables: T[]): T | 'none' | 'ambiguous' {
   const want = normalize(sheetName)
   // Tiers, first hit wins: the full name; the last " - " part of the name ("Temporário (4 a 7 meses)" is the Governo do

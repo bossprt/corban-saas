@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { bevicredSheet, bevicredStage, bevicredTableName, latestByAde, sameBank, type BevicredRow } from '../../src/lib/imports/bevicred-production'
-import { CONTRACT_LAYOUTS, layoutsFor, parseContractSheet } from '../../src/lib/imports/contract-layout'
+import { CONTRACT_LAYOUTS, layoutsFor, parseContractSheet, tableFitsLayout } from '../../src/lib/imports/contract-layout'
 
 // Bevicred "produção sintética" as contract lines (owner request 03/11/2026). Fictitious data in the shape of the probe.
 const row = (o: Partial<BevicredRow>): BevicredRow => ({
@@ -66,4 +66,22 @@ test('import layouts: only the banks the company has, Bevicred only with a crede
   assert.deepEqual(keys(['NASP', 'Hope', 'Valor Financiamento'], false), ['nasp', 'hope', 'valor'])
   assert.deepEqual(layoutsFor(['Daycoval'], true, ['Bevicred', 'Efetivamais']).map(l => l.key), ['efetivamais', 'bevicred'])
   assert.deepEqual(layoutsFor(['Daycoval'], false, ['Efetiva Kessy']).map(l => l.key), [])
+})
+
+test('Bevicred search offers only the Bevicred tables of the line banks (owner, 03/12/2026)', () => {
+  const banks = new Set(['daycoval', 'c6'])
+  const bev = CONTRACT_LAYOUTS.find(l => l.key === 'bevicred')!
+  const efm = CONTRACT_LAYOUTS.find(l => l.key === 'efetivamais')!
+  const nasp = CONTRACT_LAYOUTS.find(l => l.key === 'nasp')!
+  // Same bank, same bank code under two promoters: only the Bevicred one for a Bevicred contract.
+  assert.equal(tableFitsLayout(bev, { bank_id: 'daycoval', provider_name: 'Bevicred' }, banks, 'daycoval'), true)
+  assert.equal(tableFitsLayout(bev, { bank_id: 'daycoval', provider_name: ' BEVICRED ' }, banks, 'daycoval'), true)
+  assert.equal(tableFitsLayout(bev, { bank_id: 'daycoval', provider_name: 'Efetivamais' }, banks, 'daycoval'), false)
+  assert.equal(tableFitsLayout(bev, { bank_id: 'daycoval', provider_name: null }, banks, 'daycoval'), false)
+  assert.equal(tableFitsLayout(bev, { bank_id: 'outro', provider_name: 'Bevicred' }, banks, 'daycoval'), false)
+  // The promoter layout keeps its own promoter; a bank layout keeps its bank whatever the promoter.
+  assert.equal(tableFitsLayout(efm, { bank_id: 'daycoval', provider_name: 'Efetivamais' }, banks, 'daycoval'), true)
+  assert.equal(tableFitsLayout(efm, { bank_id: 'daycoval', provider_name: 'Bevicred' }, banks, 'daycoval'), false)
+  assert.equal(tableFitsLayout(nasp, { bank_id: 'nasp', provider_name: null }, banks, 'nasp'), true)
+  assert.equal(tableFitsLayout(nasp, { bank_id: 'daycoval', provider_name: 'Bevicred' }, banks, 'nasp'), false)
 })
