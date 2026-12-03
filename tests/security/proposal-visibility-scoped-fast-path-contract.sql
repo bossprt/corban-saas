@@ -1,4 +1,4 @@
--- Contract test for 20261203200000_proposal_visibility_scoped_fast_path_v1 (Contratos speed, phase 2). The USING of
+-- Contract test for 20261203131140_proposal_visibility_scoped_fast_path_v1 (Contratos speed, phase 2). The USING of
 -- proposals_v2_scope now answers scopes own/team/branch with company-wide sets computed once per query. Every user must
 -- read exactly the rows the per-row rule (private.can_see_proposal_row) gives, on the contracts and on everything that
 -- cascades from them (cases, commission calcs and lines). The per-row rule is re-evaluated here as the reference.
