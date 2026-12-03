@@ -1,4 +1,4 @@
--- Contract test for 20261203100000_proposal_visibility_fast_path_v1 (Contratos page speed). The new SELECT/scope
+-- Contract test for 20261203052153_proposal_visibility_fast_path_v1 (Contratos page speed). The new SELECT/scope
 -- policies of proposals_v2, operational_cases, proposal_commission_calcs and proposal_commission_lines must show every
 -- user exactly the rows the previous per-row rules showed. The previous rules are re-evaluated here as the reference
 -- (as the table owner, with the same caller), and compared with what the user really reads through RLS.
