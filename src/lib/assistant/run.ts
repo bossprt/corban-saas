@@ -13,6 +13,8 @@ export type Settle = { input: number; cacheRead: number; cacheWrite: number; out
 
 export interface Meter {
   begin(question: string): Promise<{ created: boolean; status: string }>
+  // Re-check access before each provider call (count_tokens included): null when allowed, otherwise the reason.
+  check(question: string): Promise<string | null>
   reserve(question: string, attempt: number, model: string, priceVersion: string, credits: number): Promise<string>
   settle(op: string, status: 'settled' | 'unknown', s: Settle): Promise<void>
   opStatus(op: string): Promise<{ outcome: string | null } | null>
@@ -26,7 +28,7 @@ export type RunResult =
   | { kind: 'unavailable'; reply?: string; links: Link[] }
 
 // Refusal reasons from the database, safe to show.
-const KNOWN_REASONS = ['ai_not_member', 'ai_org_disabled', 'ai_not_enabled', 'ai_limit_reached', 'ai_org_cap_reached', 'ai_rate_limited', 'ai_call_in_flight', 'ai_question_closed', 'ai_question_conflict']
+const KNOWN_REASONS = ['ai_not_member', 'ai_not_staff', 'ai_org_disabled', 'ai_not_enabled', 'ai_limit_reached', 'ai_org_cap_reached', 'ai_rate_limited', 'ai_call_in_flight', 'ai_question_closed', 'ai_question_conflict']
 export function reasonOf(e: unknown): string | null {
   const msg = e instanceof Error ? e.message : String(e ?? '')
   return KNOWN_REASONS.find(r => msg.includes(r)) ?? null
@@ -57,6 +59,14 @@ export async function runQuestion(opts: { provider: LLMProvider; meter: Meter; t
   try {
     for (let attempt = 1; attempt <= MAX_CALLS; attempt++) {
       const req = { system: ASSISTANT_SYSTEM_PROMPT, tools: ASSISTANT_TOOLS, messages, maxOutputTokens: MAX_OUTPUT_TOKENS }
+      let denied: string | null
+      try { denied = await meter.check(question) } catch { return { kind: 'unavailable', reply: lastText || undefined, links: safeLinks(links) } }
+      if (denied) {
+        const reason = reasonOf(denied) ?? 'ai_unavailable'
+        if (attempt > 1) return { kind: 'answer', reply: lastText || 'Parei antes de terminar: ' + reason, links: safeLinks(links) }
+        return { kind: 'refused', reason }
+      }
+
       let counted: number
       try { counted = await provider.countInputTokens(req) } catch { return { kind: 'unavailable', reply: lastText || undefined, links: safeLinks(links) } }
 

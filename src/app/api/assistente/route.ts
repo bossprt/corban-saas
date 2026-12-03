@@ -49,6 +49,10 @@ export async function POST(req: Request) {
   }
   const meter: Meter = {
     begin: async q => (await call('ai_assistant_begin', { p_org: org, p_user: user, p_question: q })) as { created: boolean; status: string },
+    check: async q => {
+      const r = await call('ai_assistant_check', { p_org: org, p_user: user, p_question: q })
+      return typeof r === 'string' && r ? r : null
+    },
     reserve: async (q, attempt, model, priceVersion, credits) => String(await call('ai_assistant_reserve', {
       p_org: org, p_user: user, p_question: q, p_attempt: attempt, p_model: model, p_price_version: priceVersion, p_credits: credits,
     })),

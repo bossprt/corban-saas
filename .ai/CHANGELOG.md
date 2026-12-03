@@ -15,6 +15,10 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ## [Unreleased]
 
+### Assistente de IA só para a equipe da empresa (02/12/2026)
+- Alterado (pedido do dono): só administrador, gerente e supervisor podem usar o assistente. Vendedores e corretores externos (papel "agent") saem da lista em Configuração > Assistente de IA e o banco recusa liberá-los; quem passar a vendedor perde o acesso na hora. Vale o papel do acesso à empresa: gerente que também tem cadastro de vendedor continua usando. Migration `20261203010000_ai_assistant_staff_only_v1`; contrato `tests/security/ai-assistant-contract.sql` 55/55.
+- Corrigido: os campos de limite em Configuração > Assistente de IA aceitavam só até 9.999 créditos; o padrão da empresa (20.000) dava erro ao salvar. Agora aceitam até 50.000.
+
 ### Assistente de IA, etapa 1: só consulta, liberado por usuário, com limite de créditos (02/12/2026)
 - Adicionado (dono aprovou a imagem, a liberação pelo administrador e o limite já na etapa 1; ADR-0074): botão "Assistente" no topo das telas, com janela lateral que responde perguntas sobre contratos, o que falta receber dos bancos, contratos parados e a comissão do próprio vendedor no mês. Cada pessoa só vê o que já pode ver no sistema. Configuração > Assistente de IA: liga a empresa, teto mensal da empresa e, por usuário, "Pode usar" e limite mensal (desligado por padrão, inclusive para o administrador). Crédito separado no banco antes de cada chamada à IA e acertado pelo consumo real; falha no meio conta a reserva até ser conferida. Modelo Claude Haiku 5.5 (escolha do dono pelo custo: cerca de US$ 0,0013 por pergunta); 1 crédito = US$ 0,001; padrão de 20.000 créditos (US$ 20) por empresa e 500 (US$ 0,50) por usuário no mês.
 - Segurança: empresa sempre definida pelo servidor; CPF, telefone e anotações não vão para a IA; CPF e telefone digitados são mascarados; links só como botões do sistema; consumo imutável.

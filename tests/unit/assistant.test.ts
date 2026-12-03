@@ -4,6 +4,7 @@ import { ceilingCredits, costMicroUsd, creditsFor } from '../../src/lib/assistan
 import { BadRequest, maskPersonalData, parseHistory, safeLinks, stripUrls } from '../../src/lib/assistant/sanitize'
 import { runTool, toCents, type ToolDb } from '../../src/lib/assistant/tools'
 import { runQuestion, type Meter } from '../../src/lib/assistant/run'
+import { assistantButtonVisible } from '../../src/lib/assistant/access'
 import { ProviderOutcomeUnknown, type LLMProvider, type LlmTurn } from '../../src/lib/llm/provider'
 
 const ORG = '00000000-0000-4000-8000-0000000a1001'
@@ -124,6 +125,7 @@ function fakeMeter(opts: { refuseAt?: number } = {}) {
   const log: string[] = []
   const meter: Meter = {
     begin: async () => { log.push('begin'); return { created: true, status: 'open' } },
+    check: async () => null,
     reserve: async (_q, attempt) => { log.push(`reserve${attempt}`); if (opts.refuseAt === attempt) throw new Error('ai_limit_reached'); return `op${attempt}` },
     settle: async (op, status) => { log.push(`settle:${op}:${status}`) },
     opStatus: async () => null,
@@ -132,14 +134,15 @@ function fakeMeter(opts: { refuseAt?: number } = {}) {
   return { meter, log }
 }
 
-function fakeProvider(turns: (LlmTurn | Error)[]): LLMProvider & { payloads: unknown[] } {
+function fakeProvider(turns: (LlmTurn | Error)[]): LLMProvider & { payloads: unknown[]; counts: number } {
   const payloads: unknown[] = []
-  return {
-    model: 'claude-haiku-5-5', payloads,
-    countInputTokens: async () => 1000,
+  const p: LLMProvider & { payloads: unknown[]; counts: number } = {
+    model: 'claude-haiku-5-5', payloads, counts: 0,
+    countInputTokens: async () => { p.counts++; return 1000 },
     send: async req => { payloads.push(JSON.parse(JSON.stringify(req.messages))); const t = turns.shift(); if (!t) throw new Error('no more'); if (t instanceof Error) throw t; return t },
     toolResults: results => ({ role: 'user', content: results.map(r => ({ type: 'tool_result', tool_use_id: r.id, content: r.content })) }),
   }
+  return p
 }
 
 test('assistant loop: one reservation and one settlement per paid call', async () => {
@@ -182,4 +185,36 @@ test('assistant loop: what reaches the provider has no CPF typed by the user', a
   const history = parseHistory([{ role: 'user', content: 'cliente cpf 529.982.247-25' }])
   await runQuestion({ provider, meter, toolCtx: { db: fakeDb({}), org: ORG }, question: PID, history })
   assert.ok(!JSON.stringify(provider.payloads).includes('529.982.247-25'))
+})
+
+test('assistant access: the button is hidden for sellers and brokers (role agent) and on failures', () => {
+  assert.equal(assistantButtonVisible({ reason: 'ai_not_staff' }), false)
+  assert.equal(assistantButtonVisible({ reason: 'ai_not_enabled' }), false)
+  assert.equal(assistantButtonVisible({ reason: 'ai_org_disabled' }), false)
+  assert.equal(assistantButtonVisible({ reason: 'ai_not_member' }), false)
+  assert.equal(assistantButtonVisible(null), false)
+  assert.equal(assistantButtonVisible({ reason: 42 }), false)
+  assert.equal(assistantButtonVisible({ reason: null }), true)
+  assert.equal(assistantButtonVisible({ reason: 'ai_limit_reached' }), true)
+})
+
+test('assistant loop: a seller or broker (not staff) is refused before any provider call', async () => {
+  const { meter } = fakeMeter()
+  meter.begin = async () => { throw new Error('ai_not_staff') }
+  const provider = fakeProvider([turn({ text: 'nunca' })])
+  const r = await runQuestion({ provider, meter, toolCtx: { db: fakeDb({}), org: ORG }, question: PID, history: [{ role: 'user', content: 'x' }] })
+  assert.deepEqual(r, { kind: 'refused', reason: 'ai_not_staff' })
+  assert.equal(provider.payloads.length, 0)
+})
+
+test('assistant loop: access removed in the middle of a question stops before anything else reaches the provider', async () => {
+  const { meter, log } = fakeMeter()
+  let checks = 0
+  meter.check = async () => (++checks >= 2 ? 'ai_not_staff' : null)
+  const provider = fakeProvider([turn({ text: 'Parcial', stop: 'tool_use', toolCalls: [{ id: 't1', name: 'minha_comissao', input: {} }] }), turn({ text: 'nunca' })])
+  const r = await runQuestion({ provider, meter, toolCtx: { db: fakeDb({ seller_dashboard: { seller: false } }), org: ORG }, question: PID, history: [{ role: 'user', content: 'x' }] })
+  assert.equal(r.kind, 'answer')
+  assert.equal(provider.counts, 1)
+  assert.equal(provider.payloads.length, 1)
+  assert.ok(!log.includes('reserve2'))
 })

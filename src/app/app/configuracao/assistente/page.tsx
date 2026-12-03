@@ -50,7 +50,7 @@ export default async function AssistantSettingsPage({ searchParams }: { searchPa
 
       <Card>
         <CardHeader title="Usuários" />
-        <p className="px-5 pt-1 text-xs text-ink-soft">Desligado por padrão. O administrador também precisa se liberar aqui.</p>
+        <p className="px-5 pt-1 text-xs text-ink-soft">Só a equipe da empresa (administrador, gerente e supervisor). Vendedores e corretores externos não usam o assistente. Desligado por padrão; o administrador também precisa se liberar aqui.</p>
         <ul className="mt-3">
           {list.map(m => (
             <li key={m.user_id} className="border-t border-line px-5 py-3 text-sm">

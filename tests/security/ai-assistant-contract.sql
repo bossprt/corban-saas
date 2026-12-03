@@ -1,6 +1,6 @@
--- Contract test for 20261203003522_ai_assistant_v1 (AI assistant stage 1, ADR-0074). One transaction, rolled back.
+-- Contract test for 20261203003522_ai_assistant_v1 + 20261203010000_ai_assistant_staff_only_v1 (AI assistant stage 1, ADR-0074). One transaction, rolled back.
 --   psql -v ON_ERROR_STOP=1 -f tests/security/ai-assistant-contract.sql
--- Fixtures created here: company A (seed test company) and company B, users: admin of A, seller of A, member of A and B.
+-- Fixtures created here: company A (seed test company) and company B, users: admin of A, supervisor of A (seller_a), manager of A and admin of B (both_ab), agent of A (agent_a).
 
 begin;
 
@@ -10,6 +10,7 @@ select '00000000-0000-4000-8000-00000000c0b1'::uuid as org_a,
        (select id from auth.users where email = 'admin@corban-teste.local') as admin_a,
        '00000000-0000-4000-8000-0000000a1e01'::uuid as seller_a,
        '00000000-0000-4000-8000-0000000a1e02'::uuid as both_ab,
+       '00000000-0000-4000-8000-0000000a1e03'::uuid as agent_a,
        '00000000-0000-4000-8000-0000000a1f01'::uuid as q1,
        '00000000-0000-4000-8000-0000000a1f02'::uuid as q2,
        '00000000-0000-4000-8000-0000000a1f03'::uuid as q3;
@@ -19,11 +20,13 @@ grant insert, select on results to authenticated, service_role;
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
 select u, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', e, '', now(), now(), now(), '{}', '{}'
-from (values ((select seller_a from ids), 'ai-seller-a@corban-teste.local'), ((select both_ab from ids), 'ai-both@corban-teste.local')) v(u, e);
+from (values ((select seller_a from ids), 'ai-seller-a@corban-teste.local'), ((select both_ab from ids), 'ai-both@corban-teste.local'),
+             ((select agent_a from ids), 'ai-agent-a@corban-teste.local')) v(u, e);
 insert into public.organizations (id, name, document) select org_b, 'Empresa B IA teste', '11222333000181' from ids;
 insert into public.organization_memberships (organization_id, user_id, role, status)
-select org_a, seller_a, 'agent', 'active' from ids
-union all select org_a, both_ab, 'agent', 'active' from ids
+select org_a, seller_a, 'supervisor', 'active' from ids
+union all select org_a, both_ab, 'manager', 'active' from ids
+union all select org_a, agent_a, 'agent', 'active' from ids
 union all select org_b, both_ab, 'admin', 'active' from ids;
 
 create function pg_temp.act_as(p_user uuid) returns void language sql as $$
@@ -176,6 +179,63 @@ insert into results select 'my_status of the seller shows the month usage',
 insert into results select 'my_status in a company the user is not in is refused',
   pg_temp.err(format('select public.ai_assistant_my_status(%L)', (select org_b from ids))) like '%not_authorized%';
 reset role;
+
+-- staff only (owner 02/12): admin, manager, supervisor; never role agent (Vendedor / Corretor externo)
+select pg_temp.act_as((select admin_a from ids));
+set local role authenticated;
+insert into results select 'staff only: the members list has no agent',
+  not exists (select 1 from public.ai_assistant_members_list((select org_a from ids)) l where l.user_id = (select agent_a from ids));
+insert into results select 'staff only: the list keeps supervisor and manager',
+  (select count(*) from public.ai_assistant_members_list((select org_a from ids)) l where l.user_id in ((select seller_a from ids), (select both_ab from ids))) = 2;
+insert into results select 'staff only: admin cannot enable an agent',
+  pg_temp.err(format('select public.ai_assistant_set_member(%L, %L, true, 10)', (select org_a from ids), (select agent_a from ids))) like '%ai_not_staff%';
+insert into results select 'staff only: turning an agent off is allowed',
+  pg_temp.err(format('select public.ai_assistant_set_member(%L, %L, false, 10)', (select org_a from ids), (select agent_a from ids))) = 'ok';
+reset role;
+-- a row forced to enabled (e.g. before the rule) still gives no access
+update public.ai_assistant_members set enabled = true where organization_id = (select org_a from ids) and user_id = (select agent_a from ids);
+select pg_temp.act_as((select agent_a from ids));
+set local role authenticated;
+insert into results select 'staff only: agent status says not staff even with an enabled row',
+  (select (public.ai_assistant_my_status((select org_a from ids)))->>'reason') = 'ai_not_staff';
+reset role;
+set local role service_role;
+insert into results select 'staff only: agent cannot begin a question',
+  pg_temp.err(format('select public.ai_assistant_begin(%L, %L, gen_random_uuid())', (select org_a from ids), (select agent_a from ids))) like '%ai_not_staff%';
+reset role;
+-- a manager who also has a real seller record keeps access (the membership role decides)
+insert into public.commercial_sellers (organization_id, name, seller_category, commission_group_id, user_id)
+select org_a, 'Gerente com cadastro de vendedor', 'pf', (select g.id from public.commission_groups g where g.organization_id = org_a limit 1), both_ab from ids;
+select pg_temp.act_as((select both_ab from ids));
+set local role authenticated;
+insert into results select 'staff only: manager with a seller record is not refused as not staff',
+  coalesce((public.ai_assistant_my_status((select org_a from ids)))->>'reason', '') <> 'ai_not_staff';
+reset role;
+-- a supervisor moved to agent loses access at once, also in the middle of an open question
+set local role service_role;
+select public.ai_assistant_begin((select org_a from ids), (select seller_a from ids), '00000000-0000-4000-8000-0000000a1f04'::uuid);
+insert into results select 'check before a provider call: allowed on an open question',
+  public.ai_assistant_check((select org_a from ids), (select seller_a from ids), '00000000-0000-4000-8000-0000000a1f04'::uuid) is null;
+insert into results select 'check before a provider call: closed question',
+  public.ai_assistant_check((select org_a from ids), (select seller_a from ids), (select q1 from ids)) = 'ai_question_closed';
+insert into results select 'check before a provider call: question of another user',
+  public.ai_assistant_check((select org_a from ids), (select both_ab from ids), '00000000-0000-4000-8000-0000000a1f04'::uuid) = 'ai_question_closed';
+reset role;
+select pg_temp.act_as((select seller_a from ids));
+set local role authenticated;
+insert into results select 'authenticated cannot run the server check',
+  pg_temp.err(format('select public.ai_assistant_check(%L, %L, gen_random_uuid())', (select org_a from ids), (select seller_a from ids))) like '%permission denied%';
+reset role;
+update public.organization_memberships set role = 'agent' where organization_id = (select org_a from ids) and user_id = (select seller_a from ids);
+set local role service_role;
+insert into results select 'staff only: a user moved to agent loses access immediately',
+  pg_temp.err(format('select public.ai_assistant_begin(%L, %L, gen_random_uuid())', (select org_a from ids), (select seller_a from ids))) like '%ai_not_staff%';
+insert into results select 'check before a provider call: user moved to agent',
+  public.ai_assistant_check((select org_a from ids), (select seller_a from ids), '00000000-0000-4000-8000-0000000a1f04'::uuid) = 'ai_not_staff';
+insert into results select 'staff only: reserve rechecks the role on an open question',
+  pg_temp.err(format('select public.ai_assistant_reserve(%L, %L, %L, 1, ''claude-haiku-5-5'', ''v1'', 1)', (select org_a from ids), (select seller_a from ids), '00000000-0000-4000-8000-0000000a1f04')) like '%ai_not_staff%';
+reset role;
+update public.organization_memberships set role = 'supervisor' where organization_id = (select org_a from ids) and user_id = (select seller_a from ids);
 
 select check_name, ok from results order by ok, check_name;
 do $$ begin

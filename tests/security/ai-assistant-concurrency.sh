@@ -38,7 +38,7 @@ insert into auth.users (id, instance_id, aud, role, email, encrypted_password, e
 values ('$U1', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ai-conc-1@corban-teste.local', '', now(), now(), now(), '{}', '{}'),
        ('$U2', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ai-conc-2@corban-teste.local', '', now(), now(), now(), '{}', '{}');
 insert into public.organizations (id, name, document) values ('$ORG', 'Concorrencia IA', '11444777000161');
-insert into public.organization_memberships (organization_id, user_id, role, status) values ('$ORG', '$U1', 'agent', 'active'), ('$ORG', '$U2', 'agent', 'active');
+insert into public.organization_memberships (organization_id, user_id, role, status) values ('$ORG', '$U1', 'supervisor', 'active'), ('$ORG', '$U2', 'supervisor', 'active');
 insert into public.ai_assistant_settings (organization_id, enabled, monthly_cap_credits) values ('$ORG', true, 10);
 insert into public.ai_assistant_members (organization_id, user_id, enabled, monthly_limit_credits) values ('$ORG', '$U1', true, 10), ('$ORG', '$U2', true, 10);
 SQL
