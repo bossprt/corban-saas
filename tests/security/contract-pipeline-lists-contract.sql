@@ -67,7 +67,10 @@ reset role;
 insert into results select 'contracts: closed hidden by default, counted apart',
   (select (j->>'total')::int = 2 and (j->>'hidden_closed')::int = 1 from (select j from snap where label = 'admin_list') admin_list);
 insert into results select 'contracts: newest first, one page of rows',
-  (select jsonb_array_length(j->'rows') = 2 and j->'rows'->0->>'external_proposal_id' = 'LSTX-3' from (select j from snap where label = 'admin_list') admin_list);
+  -- The test contracts share created_at (one transaction), so the tie breaks by id, as in contract_list.
+  (select jsonb_array_length(j->'rows') = 2
+          and (j->'rows'->0->>'id')::uuid = (select p.id from public.proposals_v2 p where p.id in (pg_temp.id('a'), pg_temp.id('c')) order by p.created_at desc, p.id limit 1)
+     from (select j from snap where label = 'admin_list') admin_list);
 insert into results select 'contracts: search without accents or case finds the client',
   (select (j->>'total')::int = 2 from (select j from snap where label = 'admin_accent') admin_accent);
 insert into results select 'contracts: money leaves as text',

@@ -15,6 +15,10 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ## [Unreleased]
 
+### Contratos mais rápido: regras de visibilidade calculadas uma vez (03/12/2026)
+- Corrigido (dono: Contratos demorava ~3,7 s para abrir): as regras de quem vê cada contrato, etapa da esteira, cálculo e linha de comissão eram conferidas linha a linha, milhares de vezes por clique. Agora o banco calcula uma vez por consulta em quais empresas o usuário é membro, vê tudo ou vê o financeiro; quem vê só os próprios contratos, a equipe ou a filial continua com a checagem completa. Mesmas regras, nada foi aberto. Migration `20261203052153_proposal_visibility_fast_path_v1` (ADR-0075); contrato `tests/security/proposal-visibility-fast-path-contract.sql` 104/104. Aplicada em produção em 03/12/2026 (md5 conferido). Em produção: página Contratos de ~3,7 s para ~0,7 s; consulta da lista 3,24 s -> 0,28 s.
+- Corrigido: o teste `contract-pipeline-lists-contract.sql` falhava às vezes (contratos criados no mesmo instante, desempate pelo id); agora confere a ordem real.
+
 ### Assistente: ajustes do primeiro teste real e páginas mais rápidas ao clicar (02/12/2026)
 - Corrigido (teste do dono em produção): no celular a barra de baixo cobria o campo de digitar do assistente; a janela agora abre por cima de tudo. As respostas não mostram mais asteriscos de Markdown. O assistente recebe a data de hoje (horário de Brasília), então "este mês" e "hoje" filtram certo. A regra do assistente agora proíbe afirmar o que a consulta não trouxe (ele tinha dito "aguardando retorno do banco" sem esse dado).
 - Adicionado: consulta "resumo financeiro" do período, com os mesmos números da Visão geral (contratos pagos, produção, comissão prevista, comissão recebida dos bancos no período e, por banco, prevista e falta receber). Exige permissão financeira; margem e repasse de vendedores ficam de fora.
