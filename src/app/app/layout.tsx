@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { assistantButtonVisible } from '@/lib/assistant/access'
 import { LogOut } from 'lucide-react'
 import { Suspense } from 'react'
 import { requireAppContext } from '@/lib/appContext'
@@ -84,7 +85,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // AI assistant (ADR-0074): the button shows only for a user the company admin enabled; any failure hides it.
   const { data: aiStatus } = await supabase.rpc('ai_assistant_my_status', { p_org: organization.id })
   const ai = aiStatus && typeof aiStatus === 'object' ? aiStatus as { reason: string | null; used_month: number | null; limit: number | null } : null
-  const aiEnabled = !!ai && !['ai_not_member', 'ai_org_disabled', 'ai_not_enabled'].includes(ai.reason ?? '')
+  const aiEnabled = assistantButtonVisible(aiStatus)
   const aiSuggestions = atLeast(membership.role, 'manager')
     ? ['Quanto falta receber dos bancos?', 'Contratos parados há mais de 5 dias', 'Contratos pagos este mês']
     : ['Minha comissão do mês', 'Meus contratos parados', 'Meus contratos pagos este mês']

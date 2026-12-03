@@ -15,6 +15,7 @@ const REASONS: Record<string, string> = {
   ai_not_enabled: 'Seu usuário não está liberado para usar o assistente.',
   ai_org_disabled: 'O assistente está desligado nesta empresa.',
   ai_not_member: 'Seu acesso a esta empresa não está ativo.',
+  ai_not_staff: 'O assistente é só para a equipe da empresa (administrador, gerente e supervisor).',
   ai_rate_limited: 'Muitas perguntas em pouco tempo. Espere um minuto.',
   ai_call_in_flight: 'Ainda estou terminando a pergunta anterior (ou conferindo uma que falhou). Tente de novo em instantes.',
   ai_unavailable: 'O assistente está indisponível agora. Tente mais tarde.',

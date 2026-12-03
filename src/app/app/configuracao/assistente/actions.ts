@@ -11,7 +11,7 @@ const PAGE = '/app/configuracao/assistente'
 function int(v: FormDataEntryValue | null, fallback: number): number | null {
   const s = String(v ?? '').trim()
   if (!s) return fallback
-  return /^\d{1,4}$/.test(s) ? Number(s) : null
+  return /^\d{1,5}$/.test(s) ? Number(s) : null
 }
 
 export async function saveAssistantOrg(formData: FormData) {
