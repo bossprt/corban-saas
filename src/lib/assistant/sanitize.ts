@@ -51,6 +51,7 @@ const ALLOWED_PATHS = [
   /^\/app\/financeiro\/a-receber$/,
   /^\/app\/propostas$/,
   /^\/app\/portal$/,
+  /^\/app$/,
 ]
 
 export type Link = { label: string; path: string }
@@ -73,4 +74,21 @@ const URLISH = /\b(?:https?:\/\/|www\.)[^\s]+|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-
 
 export function stripUrls(text: string): string {
   return text.replace(URLISH, '[link removido]')
+}
+
+// The panel shows plain text: drop Markdown marks the model may still use (bold, italics with _, code ticks, headings),
+// keeping "- " list lines as they read fine.
+export function stripMarkdown(text: string): string {
+  return text
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/\*\*/g, '')
+    .replace(/`+/g, '')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/^\s*\*\s+/gm, '- ')
+}
+
+// Model text as shown to the user: no links/addresses, no Markdown marks.
+export function cleanReply(text: string): string {
+  return stripMarkdown(stripUrls(text))
 }

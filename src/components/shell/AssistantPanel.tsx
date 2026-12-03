@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Lock, Send, Sparkles, X } from 'lucide-react'
 
 // AI assistant side panel, stage 1 (ADR-0074). Read-only answers; the conversation lives only in this tab and is tied to
@@ -84,8 +85,9 @@ export function AssistantPanel(props: { orgId: string; userId: string; suggestio
       <button type="button" onClick={() => setOpen(o => !o)} className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-white hover:opacity-90" aria-expanded={open}>
         <Sparkles size={16} aria-hidden />Assistente
       </button>
-      {open && (
-        <aside className="fixed inset-y-0 right-0 z-40 flex w-full max-w-[380px] flex-col border-l border-line bg-surface shadow-lg" aria-label="Assistente Corban">
+      {/* Rendered on <body> so no parent stacking context (header) puts the mobile bottom bar over the input. */}
+      {open && typeof document !== 'undefined' && createPortal(
+        <aside className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[380px] flex-col border-l border-line bg-surface pb-[env(safe-area-inset-bottom)] shadow-lg" aria-label="Assistente Corban">
           <div className="flex items-center justify-between border-b border-line px-4 py-3">
             <div className="flex items-center gap-2 font-semibold"><Sparkles size={16} className="text-accent" aria-hidden />Assistente Corban</div>
             <div className="flex items-center gap-3 text-xs text-muted">
@@ -120,7 +122,8 @@ export function AssistantPanel(props: { orgId: string; userId: string; suggestio
               <button type="submit" disabled={busy || !text.trim()} className="rounded-lg bg-accent px-3 text-white disabled:opacity-50" aria-label="Enviar pergunta"><Send size={16} /></button>
             </form>
           </div>
-        </aside>
+        </aside>,
+        document.body,
       )}
     </>
   )

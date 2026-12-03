@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ceilingCredits, costMicroUsd, creditsFor } from '../../src/lib/assistant/pricing'
-import { BadRequest, maskPersonalData, parseHistory, safeLinks, stripUrls } from '../../src/lib/assistant/sanitize'
+import { BadRequest, cleanReply, maskPersonalData, parseHistory, safeLinks, stripMarkdown, stripUrls } from '../../src/lib/assistant/sanitize'
 import { runTool, toCents, type ToolDb } from '../../src/lib/assistant/tools'
-import { runQuestion, type Meter } from '../../src/lib/assistant/run'
+import { runQuestion, todaySaoPaulo, type Meter } from '../../src/lib/assistant/run'
 import { assistantButtonVisible } from '../../src/lib/assistant/access'
 import { ProviderOutcomeUnknown, type LLMProvider, type LlmTurn } from '../../src/lib/llm/provider'
 
@@ -217,4 +217,51 @@ test('assistant loop: access removed in the middle of a question stops before an
   assert.equal(provider.counts, 1)
   assert.equal(provider.payloads.length, 1)
   assert.ok(!log.includes('reserve2'))
+})
+
+test('assistant text: Markdown marks are removed and lists stay readable', () => {
+  assert.equal(stripMarkdown('Faltam **R$ 885,55** em __4__ contratos'), 'Faltam R$ 885,55 em 4 contratos')
+  assert.equal(stripMarkdown('## Resumo\n* item um\n- item dois\n`x`'), 'Resumo\n- item um\n- item dois\nx')
+  assert.equal(stripMarkdown('R$ 6.724,65 em 84x'), 'R$ 6.724,65 em 84x')
+  assert.equal(cleanReply('veja **golpe.com** já'), 'veja [link removido] já')
+})
+
+test('assistant date: today in Sao Paulo goes only in the last user turn', async () => {
+  assert.equal(todaySaoPaulo(new Date('2026-12-03T02:30:00Z')), '02/12/2026')
+  assert.equal(todaySaoPaulo(new Date('2026-12-03T03:30:00Z')), '03/12/2026')
+  const { meter } = fakeMeter()
+  const provider = fakeProvider([turn({ text: 'ok' })])
+  await runQuestion({ provider, meter, toolCtx: { db: fakeDb({}), org: ORG }, question: PID, today: '02/12/2026',
+    history: [{ role: 'user', content: 'a' }, { role: 'assistant', content: 'b' }, { role: 'user', content: 'pagos este mês' }] })
+  const sent = provider.payloads[0] as { role: string; content: string }[]
+  assert.equal(sent[0].content, 'a')
+  assert.equal(sent[2].content, '[Hoje é 02/12/2026, horário de Brasília.]\npagos este mês')
+})
+
+test('assistant tools: financial summary uses the server company, checks the period and keeps only listed fields', async () => {
+  const db = fakeDb({ owner_dashboard: { current: { contracts: 99, production: '340271.28', expected: '9000.00', received: '7500.50', margin: '1234.00', sellers: '500.00' },
+    banks: [{ name: 'Daycoval', contracts: 10, production: '50000.00', expected: '1500.00', missing: '200.00' }] } })
+  const r = await runTool('resumo_financeiro', { de: '2026-11-01', ate: '2026-11-30', p_org: 'other' } as unknown as Parameters<typeof runTool>[1], { db, org: ORG })
+  assert.equal(db.calls[0].fn, 'owner_dashboard')
+  assert.equal(db.calls[0].args.p_org, ORG)
+  assert.equal(db.calls[0].args.p_from, '2026-11-01')
+  assert.equal(r.data.comissao_recebida_no_periodo, '7500.50')
+  assert.ok(!JSON.stringify(r.data).includes('1234.00'), 'margin is not exposed')
+  assert.deepEqual(r.links, [{ label: 'Abrir Visão geral', path: '/app' }])
+  assert.equal(r.data.bancos_no_periodo, 1)
+  assert.equal(r.data.lista_de_bancos_parcial, false)
+  const many = fakeDb({ owner_dashboard: { current: {}, banks: Array.from({ length: 25 }, (_, i) => ({ name: `B${i}` })) } })
+  const r3 = await runTool('resumo_financeiro', { de: '2026-11-01', ate: '2026-11-30' }, { db: many, org: ORG })
+  assert.equal(r3.data.lista_de_bancos_parcial, true)
+  assert.equal((r3.data.por_banco as unknown[]).length, 20)
+  for (const bad of [{ de: '2026-11-31', ate: '2026-12-01' }, { de: '2026-12-01', ate: '2026-11-01' }, { de: '2025-01-01', ate: '2026-12-01' }, { de: 'x', ate: 'y' }]) {
+    const db2 = fakeDb({})
+    const r2 = await runTool('resumo_financeiro', bad, { db: db2, org: ORG })
+    assert.ok(typeof r2.data.erro === 'string')
+    assert.equal(db2.calls.length, 0)
+  }
+})
+
+test('assistant links: Visão geral is allowed, other root-like paths are not', () => {
+  assert.deepEqual(safeLinks([{ label: 'v', path: '/app' }, { label: 'x', path: '/app/' }, { label: 'y', path: '/appx' }]).map(l => l.path), ['/app'])
 })

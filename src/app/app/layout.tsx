@@ -72,8 +72,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ...(modules.has('esteira') ? [{ href: '/app/operacao', label: 'Operação' }] : []),
   ]
   const hoje = todayPages.length ? [{ href: '/app/hoje', label: 'Hoje' }, ...todayPages] : []
-  // Platform link only for an active platform administrator (a failure hides the link).
-  const platformAdmin = !portal && await isPlatformAdmin(user.id)
+  // Platform link only for an active platform administrator (a failure hides the link). Asked together with the
+  // assistant status below: neither depends on the other (speed review 02/12/2026).
+  const [platformAdmin, { data: aiStatus }] = await Promise.all([
+    portal ? Promise.resolve(false) : isPlatformAdmin(user.id),
+    supabase.rpc('ai_assistant_my_status', { p_org: organization.id }),
+  ])
   const isAdmin = membership.role === 'admin'
   const items: NavItem[] = portal ? PORTAL_NAV : NAV.filter(n => (!n.show || n.show(membership.role)) && (!n.module || modules.has(n.module)) && (!n.perm || can(access, n.perm))).map(({ key, href, label, sections }) => ({
     key, href, label, sections,
@@ -83,7 +87,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ...(key === 'hoje' ? { children: hoje.length ? hoje : undefined } : {}),
   }))
   // AI assistant (ADR-0074): the button shows only for a user the company admin enabled; any failure hides it.
-  const { data: aiStatus } = await supabase.rpc('ai_assistant_my_status', { p_org: organization.id })
   const ai = aiStatus && typeof aiStatus === 'object' ? aiStatus as { reason: string | null; used_month: number | null; limit: number | null } : null
   const aiEnabled = assistantButtonVisible(aiStatus)
   const aiSuggestions = atLeast(membership.role, 'manager')

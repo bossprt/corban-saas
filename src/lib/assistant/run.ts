@@ -1,7 +1,7 @@
 import { ProviderNotSent, ProviderOutcomeUnknown, type LLMProvider, type LlmMessage } from '../llm/provider'
 import { ASSISTANT_SYSTEM_PROMPT } from './prompt'
 import { MAX_OUTPUT_TOKENS, PRICE_TABLE_VERSION, ceilingCredits, costMicroUsd, creditsFor } from './pricing'
-import { safeLinks, stripUrls, type Link, type Turn } from './sanitize'
+import { cleanReply, safeLinks, type Link, type Turn } from './sanitize'
 import { ASSISTANT_TOOLS, runTool, toolResultText, type ToolCtx } from './tools'
 
 // The question loop (ADR-0074). Metering goes through `meter` (server-only RPCs with the service role); tools run with the
@@ -43,7 +43,14 @@ async function settleKnown(meter: Meter, op: string, s: Settle): Promise<boolean
   return false // left reserved: it stays counted and goes to reconciliation
 }
 
-export async function runQuestion(opts: { provider: LLMProvider; meter: Meter; toolCtx: ToolCtx; question: string; history: Turn[] }): Promise<RunResult> {
+// Today's date (America/Sao_Paulo) as DD/MM/AAAA, given to the model so "este mês" or "hoje" mean the right days.
+export function todaySaoPaulo(now = new Date()): string {
+  const p = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' }).formatToParts(now)
+  const v = (t: string) => p.find(x => x.type === t)?.value ?? ''
+  return `${v('day')}/${v('month')}/${v('year')}`
+}
+
+export async function runQuestion(opts: { provider: LLMProvider; meter: Meter; toolCtx: ToolCtx; question: string; history: Turn[]; today?: string }): Promise<RunResult> {
   const { provider, meter, toolCtx, question } = opts
   try {
     const b = await meter.begin(question)
@@ -52,7 +59,12 @@ export async function runQuestion(opts: { provider: LLMProvider; meter: Meter; t
     return { kind: 'refused', reason: reasonOf(e) ?? 'ai_unavailable' }
   }
 
-  const messages: LlmMessage[] = opts.history.map(t => ({ role: t.role, content: t.content }))
+  // The date goes in the last user turn (not in the system prompt, which stays byte-stable for caching).
+  const today = opts.today ?? todaySaoPaulo()
+  const messages: LlmMessage[] = opts.history.map((t, i) => ({
+    role: t.role,
+    content: i === opts.history.length - 1 && t.role === 'user' ? `[Hoje é ${today}, horário de Brasília.]\n${t.content}` : t.content,
+  }))
   const links: Link[] = []
   let lastText = ''
   let closeStatus: 'done' | 'stopped' = 'stopped'
@@ -92,9 +104,9 @@ export async function runQuestion(opts: { provider: LLMProvider; meter: Meter; t
 
       const costMicro = costMicroUsd(turn.usage)
       const settled = await settleKnown(meter, op, { ...turn.usage, costMicro, credits: creditsFor(costMicro) })
-      if (!settled) return { kind: 'unavailable', reply: (turn.text ? stripUrls(turn.text) : lastText) || undefined, links: safeLinks(links) }
+      if (!settled) return { kind: 'unavailable', reply: (turn.text ? cleanReply(turn.text) : lastText) || undefined, links: safeLinks(links) }
 
-      if (turn.text) lastText = stripUrls(turn.text)
+      if (turn.text) lastText = cleanReply(turn.text)
       if (turn.stop === 'refusal') { closeStatus = 'done'; return { kind: 'answer', reply: 'Não posso ajudar com esse pedido.', links: [] } }
       if (turn.stop !== 'tool_use' || turn.toolCalls.length === 0) {
         closeStatus = 'done'

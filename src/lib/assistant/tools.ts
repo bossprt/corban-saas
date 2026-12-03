@@ -59,6 +59,18 @@ export const ASSISTANT_TOOLS: LlmTool[] = [
     },
   },
   {
+    name: 'resumo_financeiro',
+    description: 'Resumo financeiro da empresa num período, os mesmos números da Visão geral: contratos pagos ao cliente no período, produção, comissão prevista desses contratos, comissão recebida dos bancos no período (pela data em que caiu na conta, já descontados os estornos) e, por banco, a comissão prevista e o que falta receber. Use para "quanto recebemos de comissão", "quanto entrou", "produção do mês". Exige permissão financeira. Período de até 400 dias.',
+    strict: true,
+    input_schema: {
+      type: 'object', additionalProperties: false, required: ['de', 'ate'],
+      properties: {
+        de: { type: 'string', description: 'Data inicial, AAAA-MM-DD.' },
+        ate: { type: 'string', description: 'Data final, AAAA-MM-DD.' },
+      },
+    },
+  },
+  {
     name: 'minha_comissao',
     description: 'Comissão do próprio usuário como vendedor no mês atual: meta, a receber, liberado para pagamento, recebido no mês e últimos contratos. Só o mês corrente.',
     strict: true,
@@ -200,6 +212,42 @@ async function parados(ctx: ToolCtx, input: Record<string, unknown>): Promise<To
   }
 }
 
+function validDate(v: unknown): string | null {
+  const s = str(v, 10)
+  if (!s || !DATE.test(s)) return null
+  const d = new Date(`${s}T00:00:00Z`)
+  return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== s ? null : s
+}
+
+// Same source as the Visão geral (owner_dashboard): numbers match the screen. Requires financeiro.view (checked by the RPC).
+async function resumoFinanceiro(ctx: ToolCtx, input: Record<string, unknown>): Promise<ToolResult> {
+  const de = validDate(input.de), ate = validDate(input.ate)
+  if (!de || !ate || ate < de) return { data: { erro: 'periodo_invalido', explicacao: 'Informe datas AAAA-MM-DD, com a final depois da inicial.' }, links: [] }
+  if ((Date.parse(ate) - Date.parse(de)) / 86_400_000 > 400) return { data: { erro: 'periodo_longo', explicacao: 'O período vai até 400 dias.' }, links: [] }
+  const { data, error } = await ctx.db.rpc('owner_dashboard', { p_org: ctx.org, p_from: de, p_to: ate, p_prev_from: null, p_prev_to: null })
+  if (error) return { data: { erro: permissionError(error.message) ? 'sem_permissao' : 'falha_consulta' }, links: [] }
+  const d = (data ?? {}) as { current?: Record<string, unknown>; banks?: Record<string, unknown>[] }
+  const c = d.current ?? {}
+  const money = (v: unknown) => (v === null || v === undefined ? '0' : String(v))
+  return {
+    data: {
+      periodo: { de, ate },
+      contratos_pagos_ao_cliente: Number(c.contracts ?? 0),
+      producao: money(c.production),
+      comissao_prevista_dos_contratos_do_periodo: money(c.expected),
+      comissao_recebida_no_periodo: money(c.received),
+      observacao: 'A comissão recebida conta o que caiu na conta no período, de qualquer contrato; a prevista é só dos contratos pagos ao cliente no período.',
+      bancos_no_periodo: Array.isArray(d.banks) ? d.banks.length : 0,
+      lista_de_bancos_parcial: Array.isArray(d.banks) && d.banks.length > 20,
+      por_banco: (Array.isArray(d.banks) ? d.banks : []).slice(0, 20).map(b => ({
+        banco: b.name ?? null, contratos: Number(b.contracts ?? 0), producao: money(b.production),
+        comissao_prevista: money(b.expected), falta_receber: money(b.missing),
+      })),
+    },
+    links: [{ label: 'Abrir Visão geral', path: '/app' }],
+  }
+}
+
 async function minhaComissao(ctx: ToolCtx): Promise<ToolResult> {
   const { data, error } = await ctx.db.rpc('seller_dashboard', { p_org: ctx.org })
   if (error) return { data: { erro: permissionError(error.message) ? 'sem_permissao' : 'falha_consulta' }, links: [] }
@@ -229,6 +277,7 @@ export async function runTool(name: string, input: unknown, ctx: ToolCtx): Promi
     case 'buscar_contratos': return buscarContratos(ctx, args)
     case 'a_receber_dos_bancos': return aReceber(ctx)
     case 'contratos_parados': return parados(ctx, args)
+    case 'resumo_financeiro': return resumoFinanceiro(ctx, args)
     case 'minha_comissao': return minhaComissao(ctx)
     default: return { data: { erro: 'ferramenta_desconhecida' }, links: [] }
   }
