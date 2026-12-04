@@ -65,6 +65,8 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 - Adicionado (desenho v2 aprovado pelo dono): ligação recebedor do Pix → fornecedor, registro de comprovantes usados, regra que só baixa quando há exatamente uma conta aberta, manual, de mesmo valor, vencida ou a vencer em 10 dias; dúvida só é resolvida por pessoa logada; começa em modo ensaio (não grava nada).
 - Segurança: chave com escopo `proofs.write`, que não pode ser combinado com outro; entradas só pelo servidor; CPF no nome do recebedor não é gravado.
 - Migration `20261204000000_fin_payment_proofs_v1` **não aplicada em produção**; contrato `tests/security/fin-payment-proofs-contract.sql` (101 verificações). Faltam telas, entrada da API, aviso no Telegram e o programa do Gmail (fases 2 a 4).
+### Testes de segurança antigos que falhavam (03/12/2026)
+- Corrigido (só testes, sem migration): o inventário de funções privilegiadas passa a conhecer a única exceção, o link de cadastro de vendedor (ADR-0072), pela assinatura exata e exigindo a conferência do token; o contrato do financeiro usa o fuso de São Paulo (falhava entre 21h e meia-noite).
 
 ### Busca na Bevicred: só tabelas da Bevicred (03/12/2026)
 - Corrigido (dono, primeira busca real na Bevicred): a lista de tabelas de um contrato vindo da Bevicred misturava as tabelas do mesmo banco de outra promotora (mesmo código do banco, comissão diferente). Agora a busca oferece, escolhe sozinha e lembra apenas tabelas da promotora Bevicred; a planilha da Efetiva Mais continua só com as da Efetivamais. A associação "nome da Bevicred -> tabela do Corban" segue como antes: escolhida uma vez, os próximos contratos com o mesmo nome entram direto. Sem mudança no banco.
