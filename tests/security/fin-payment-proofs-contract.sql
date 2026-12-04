@@ -569,11 +569,112 @@ select pg_temp.chk('anon cannot approve or dismiss',
   and not has_function_privilege('anon', 'public.fin_dismiss_proof(uuid)', 'execute'));
 
 ---------------------------------------------------------------------------------------------------------------------
+-- Review of Phase 1: hand settlements with another date, money back on a later day, a key that only sends receipts.
+---------------------------------------------------------------------------------------------------------------------
+-- A person gives the payment a date p_day days from today on the entries screen.
+create function pg_temp.hand(p_label text, p_day int) returns void language plpgsql as $$
+begin
+  perform pg_temp.act_as((select admin_user from ids));
+  perform set_config('role', 'authenticated', true);
+  perform public.fin_settle_entry(pg_temp.id(p_label), pg_temp.today() + p_day, pg_temp.id('bank'));
+  perform set_config('role', 'none', true);
+end $$;
+create function pg_temp.undo(p_label text) returns void language plpgsql as $$
+begin
+  perform pg_temp.act_as((select admin_user from ids));
+  perform set_config('role', 'authenticated', true);
+  perform public.fin_undo_settlement(pg_temp.id(p_label), 'conta errada');
+  perform set_config('role', 'none', true);
+end $$;
+
+select pg_temp.link('l_week', 'Semanal Exemplo', 'Semanal Exemplo');
+select pg_temp.bill('week_now', 'Semanal Exemplo', 250.00, -3);
+select pg_temp.bill('week_next', 'Semanal Exemplo', 250.00, 4);
+select pg_temp.hand('week_now', 0);
+select pg_temp.send('week', pg_temp.p('s1', 'Semanal Exemplo', '250.00', -1));
+select pg_temp.chk('settled by hand the day after the Pix: doubt, the next bill stays open',
+  pg_temp.stored('s1') = 'doubt/already_settled' and pg_temp.is_open('week_next'));
+
+select pg_temp.bill('late_done', 'Atrasado Exemplo', 120.00, -12);
+select pg_temp.bill('late_next', 'Atrasado Exemplo', 120.00, 2);
+select pg_temp.hand('late_done', -6);
+select pg_temp.link('l_late', 'Atrasado Exemplo', 'Atrasado Exemplo');
+select pg_temp.send('late', pg_temp.p('s2', 'Atrasado Exemplo', '120.00', -8));
+select pg_temp.chk('receiver registered after the Pix was already settled by hand: doubt',
+  pg_temp.stored('s2') = 'doubt/already_settled' and pg_temp.is_open('late_next'));
+
+select pg_temp.link('l_before', 'Antes Exemplo', 'Antes Exemplo');
+select pg_temp.bill('before_done', 'Antes Exemplo', 130.00, -4);
+select pg_temp.bill('before_next', 'Antes Exemplo', 130.00, 3);
+select pg_temp.hand('before_done', -4);
+select pg_temp.send('before', pg_temp.p('s3', 'Antes Exemplo', '130.00'));
+select pg_temp.chk('settled by hand with a date a few days before the Pix: doubt',
+  pg_temp.stored('s3') = 'doubt/already_settled' and pg_temp.is_open('before_next'));
+
+select pg_temp.link('l_month', 'Mensal Exemplo', 'Mensal Exemplo');
+select pg_temp.bill('month_last', 'Mensal Exemplo', 140.00, -30);
+select pg_temp.hand('month_last', -30);
+select pg_temp.bill('month_now', 'Mensal Exemplo', 140.00, 0);
+select pg_temp.send('month', pg_temp.p('s4', 'Mensal Exemplo', '140.00'));
+select pg_temp.chk('last month settled by hand does not block this month',
+  pg_temp.stored('s4') = 'settled' and not pg_temp.is_open('month_now'));
+
+select pg_temp.link('l_fort', 'Quinzena Exemplo', 'Quinzena Exemplo');
+select pg_temp.bill('fort_one', 'Quinzena Exemplo', 150.00, -7);
+select pg_temp.send('fort1', pg_temp.p('s5', 'Quinzena Exemplo', '150.00', -7));
+select pg_temp.bill('fort_two', 'Quinzena Exemplo', 150.00, 0);
+select pg_temp.send('fort2', pg_temp.p('s6', 'Quinzena Exemplo', '150.00'));
+select pg_temp.chk('last week settled by the receipt itself does not block this week',
+  pg_temp.stored('s5') = 'settled' and pg_temp.stored('s6') = 'settled' and not pg_temp.is_open('fort_two'));
+
+select pg_temp.link('l_redo', 'Refeito Exemplo', 'Refeito Exemplo');
+select pg_temp.bill('redo_one', 'Refeito Exemplo', 160.00, -2);
+select pg_temp.send('redo1', pg_temp.p('s7', 'Refeito Exemplo', '160.00', -2));
+select pg_temp.undo('redo_one');
+select pg_temp.hand('redo_one', 0);
+select pg_temp.bill('redo_two', 'Refeito Exemplo', 160.00, 3);
+select pg_temp.send('redo2', pg_temp.p('s8', 'Refeito Exemplo', '160.00'));
+select pg_temp.chk('a bill undone and then settled by hand counts as settled by hand',
+  pg_temp.stored('s8') = 'doubt/already_settled' and pg_temp.is_open('redo_two'));
+
+-- Money back on a later day.
+select pg_temp.link('l_slow', 'Devolve Depois', 'Devolve Depois');
+select pg_temp.bill('slow', 'Devolve Depois', 170.00, 0);
+select pg_temp.send('slow1', pg_temp.p('v1', 'Devolve Depois', '170.00', -3));
+select pg_temp.send('slow2', pg_temp.p('v2', 'Devolve Depois', '170.00', p_kind => 'returned'));
+select pg_temp.chk('returned days after the settlement: flagged and announced',
+  pg_temp.stored('v1') = 'doubt/returned_after_settle' and pg_temp.note('slow2', 'Devolve Depois') = 'doubt/returned_after_settle');
+select pg_temp.link('l_slow2', 'Devolve Junto', 'Devolve Junto');
+select pg_temp.bill('slow_batch', 'Devolve Junto', 180.00, 0);
+select pg_temp.send('slow3', pg_temp.p('v3', 'Devolve Junto', '180.00', -2), pg_temp.p('v4', 'Devolve Junto', '180.00', p_kind => 'returned'));
+select pg_temp.chk('sent and returned on different days in the same call: doubt, open',
+  pg_temp.stored('v3') = 'doubt/returned' and pg_temp.is_open('slow_batch'));
+select pg_temp.link('l_old_back', 'Volta Antiga', 'Volta Antiga');
+select pg_temp.send('oldback1', pg_temp.p('v5', 'Volta Antiga', '190.00', -3, p_kind => 'returned'));
+select pg_temp.bill('old_back', 'Volta Antiga', 190.00, 0);
+select pg_temp.send('oldback2', pg_temp.p('v6', 'Volta Antiga', '190.00'));
+select pg_temp.chk('money that came back before this Pix does not block it', pg_temp.stored('v6') = 'settled');
+select pg_temp.link('l_far', 'Volta Distante', 'Volta Distante');
+select pg_temp.bill('far', 'Volta Distante', 195.00, -9);
+select pg_temp.send('far1', pg_temp.p('v7', 'Volta Distante', '195.00', -9));
+select pg_temp.send('far2', pg_temp.p('v8', 'Volta Distante', '195.00', p_kind => 'returned'));
+select pg_temp.chk('a return more than 7 days after the Pix is not matched to it', pg_temp.stored('v7') = 'settled');
+
+select pg_temp.act_as((select admin_user from ids));
+set local role authenticated;
+select pg_temp.chk('the receipts scope never comes together with another',
+  pg_temp.err(format('select public.create_api_key(%L, %L, array[%L, %L])', (select org from ids), 'mista', 'leads.write', 'proofs.write')) = 'invalid_api_key_scopes');
+reset role;
+select pg_temp.chk('not even written directly',
+  pg_temp.err(format('insert into public.api_keys (organization_id, name, prefix, key_hash, scopes) values (%L, %L, %L, %L, array[%L, %L])',
+    (select org from ids), 'mista', 'ck_live_x', repeat('a', 64), 'contracts.write', 'proofs.write')) like '%api_keys_scopes_check%');
+
+---------------------------------------------------------------------------------------------------------------------
 -- End
 ---------------------------------------------------------------------------------------------------------------------
 select check_name, ok from results order by ok, check_name;
 do $$ begin
-  if exists (select 1 from results where ok is not true) or (select count(*) from results) <> 89 then raise exception 'payment proofs contract failed'; end if;
+  if exists (select 1 from results where ok is not true) or (select count(*) from results) <> 101 then raise exception 'payment proofs contract failed'; end if;
 end $$;
 select 'payment proofs contract passed' as result;
 

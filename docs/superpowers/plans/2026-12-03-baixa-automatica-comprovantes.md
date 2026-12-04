@@ -22,6 +22,17 @@
 | F | No sample of a returned Pix, scheduled Pix or boleto e-mail exists. | The server handles `returned`; the script cannot detect it yet and fails loudly on unknown formats. Going live is gated on a returned-Pix sample. | told |
 | G | Whoever holds the key can fabricate a proof (spec lists only fake e-mail). | Telegram on every settlement, revoke button, monthly OFX check. The response never says what happened to a proof. | told |
 
+## What changed while building Phase 1 (these override the task text below)
+
+- Rule `already_settled` is wider: any settled manual payable of the supplier with the same paid value and `settled_on >= paid_on - 10`, unless a receipt itself settled it and that settlement still stands.
+- A returned Pix matches a sent one up to 7 days earlier (not only the same day). It also flags pending receipts as `doubt returned`; those cannot be approved. Revisit with a real returned-Pix sample.
+- `proofs.write` never comes together with another scope (database constraint and `create_api_key`): the key screen (Task 4) must offer it alone.
+- New reasons for the screen: `settle_failed` (the settlement could not be done).
+- Receiver names lose CPF-like digit runs (11 digits, plain, formatted or masked) before comparing or storing: `normName` in the Gmail program (Task 6) must do the same, then NFD without accents, upper case, other characters to one space.
+- `fin_proof_settings.start_on` is null in rehearsal.
+- For the screens (Task 5): after an undo the receipt stays `settled` pointing at an open bill (show "desfeita"; it cannot be approved again, the person uses the entries screen); format `email_at` defensively.
+- Left for later, minor: the key keeps working if its creator stops being administrator; a bank-statement line turned into a new entry (instead of matched) is not detected; name matching scans the company's entries.
+
 ## Global Constraints
 
 - Only Pix sent by C6, amount equal to the cent. No interest, discount or partial payment here.

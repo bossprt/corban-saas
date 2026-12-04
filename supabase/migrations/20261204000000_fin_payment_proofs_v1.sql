@@ -176,7 +176,8 @@ grant execute on function public.fin_save_proof_settings(uuid, uuid, text, text)
 
 alter table public.api_keys drop constraint if exists api_keys_scopes_check;
 alter table public.api_keys add constraint api_keys_scopes_check
-  check (array_length(scopes, 1) >= 1 and scopes <@ array['leads.write', 'contracts.write', 'proofs.write']);
+  check (array_length(scopes, 1) >= 1 and scopes <@ array['leads.write', 'contracts.write', 'proofs.write']
+         and (not 'proofs.write' = any (scopes) or array_length(scopes, 1) = 1));
 
 create or replace function public.create_api_key(p_org uuid, p_name text, p_scopes text[])
 returns table (id uuid, api_key text, prefix text)
@@ -190,7 +191,8 @@ declare
 begin
   if auth.uid() is null or private.caller_role_in(p_org) is distinct from 'admin' then raise exception 'not_authorized'; end if;
   if p_name is null or length(btrim(p_name)) not between 2 and 60 then raise exception 'invalid_api_key_name'; end if;
-  if p_scopes is null or array_length(p_scopes, 1) is null or not p_scopes <@ array['leads.write', 'contracts.write', 'proofs.write'] then raise exception 'invalid_api_key_scopes'; end if;
+  if p_scopes is null or array_length(p_scopes, 1) is null or not p_scopes <@ array['leads.write', 'contracts.write', 'proofs.write']
+     or ('proofs.write' = any (p_scopes) and array_length(p_scopes, 1) > 1) then raise exception 'invalid_api_key_scopes'; end if;
   v_key := 'ck_live_' || translate(encode(extensions.gen_random_bytes(32), 'base64'), '+/=', '-_');
   insert into public.api_keys (organization_id, name, prefix, key_hash, scopes, created_by)
   values (p_org, btrim(p_name), left(v_key, 16), encode(extensions.digest(v_key, 'sha256'), 'hex'), p_scopes, auth.uid())
@@ -241,26 +243,35 @@ begin
     return query select 'doubt'::text, 'ambiguous_payee'::text, null::uuid; return;
   end if;
 
-  -- Another receipt of the same receiver, value and day: sent twice, or the money came back.
+  -- Another receipt of the same receiver and value: sent twice the same day, or the money came back (that day or up
+  -- to 7 days later).
   select array_agg(distinct o.kind) into v_equal
   from (
-    select f.kind from public.fin_payment_proofs f
-    where f.organization_id = p_org and f.message_id <> p_message_id and f.amount = p_amount and f.paid_on = p_paid_on
+    select f.kind, f.paid_on from public.fin_payment_proofs f
+    where f.organization_id = p_org and f.message_id <> p_message_id and f.amount = p_amount
       and (f.payee_key = p_payee_key or f.cnpj = p_cnpj)
     union all
-    select b->>'kind' from jsonb_array_elements(coalesce(p_batch, '[]'::jsonb)) b
-    where b->>'message_id' <> p_message_id and (b->>'amount')::numeric = p_amount and (b->>'paid_on')::date = p_paid_on
+    select b->>'kind', (b->>'paid_on')::date from jsonb_array_elements(coalesce(p_batch, '[]'::jsonb)) b
+    where b->>'message_id' <> p_message_id and (b->>'amount')::numeric = p_amount
       and (b->>'payee_key' = p_payee_key or b->>'cnpj' = p_cnpj)
-  ) o;
+  ) o
+  where (o.kind = 'sent' and o.paid_on = p_paid_on) or (o.kind = 'returned' and o.paid_on between p_paid_on and p_paid_on + 7);
   if 'sent' = any (v_equal) then return query select 'doubt'::text, 'duplicate_pix'::text, null::uuid; return; end if;
   if 'returned' = any (v_equal) then return query select 'doubt'::text, 'returned'::text, null::uuid; return; end if;
 
-  -- Someone already settled this one: never take the next month's instead.
+  -- Someone already settled this one by hand (or from the bank statement), with whatever date they typed from 10 days
+  -- before the Pix on: never take the next bill instead. Bills a receipt itself settled do not count, unless the
+  -- settlement was undone afterwards.
   if exists (
     select 1 from public.fin_entries e
     where e.organization_id = p_org and e.direction = 'out' and e.source = 'manual' and e.status = 'settled'
-      and e.settled_on = p_paid_on and e.amount + e.interest - e.discount = p_amount
+      and e.settled_on >= p_paid_on - 10 and e.amount + e.interest - e.discount = p_amount
       and private.fin_norm_name(e.counterpart) = v_suppliers[1]
+      and not exists (
+        select 1 from public.fin_payment_proofs f
+        where f.organization_id = p_org and f.entry_id = e.id
+          and not exists (select 1 from public.fin_entry_events v
+                          where v.entry_id = e.id and v.kind = 'settlement_undone' and v.created_at >= coalesce(f.resolved_at, f.created_at)))
   ) then
     return query select 'doubt'::text, 'already_settled'::text, null::uuid; return;
   end if;
@@ -489,7 +500,7 @@ begin
           set status = 'doubt', reason = case when p.status in ('settled', 'approved') then 'returned_after_settle' else 'returned' end,
               resolved_by = null, resolved_at = null
           where p.organization_id = v_org and p.kind = 'sent' and p.amount = (v_item->>'amount')::numeric
-            and p.paid_on = (v_item->>'paid_on')::date
+            and p.paid_on between (v_item->>'paid_on')::date - 7 and (v_item->>'paid_on')::date
             and (p.payee_key = v_item->>'payee_key' or p.cnpj = v_item->>'cnpj')
             and p.status in ('settled', 'approved', 'doubt', 'no_entry')
             and coalesce(p.reason, '') not in ('returned', 'returned_after_settle')
