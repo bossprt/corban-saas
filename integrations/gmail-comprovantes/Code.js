@@ -10,6 +10,7 @@ const GUARDAR_DIAS = 30
 const LOTE = 50
 const HORARIOS = [9, 14, 20]
 const FUSO = 'America/Sao_Paulo'
+const SILENCIO_DIAS = 7
 const UM_DIA = 86400000
 
 const RECUSAS = {
@@ -36,7 +37,8 @@ function rodar() {
   const enviar = []
   const problemas = []
   const quando = {}
-  for (const message of mensagensDoBanco_(JANELA_DIAS)) {
+  const doBanco = mensagensDoBanco_(JANELA_DIAS)
+  for (const message of doBanco) {
     const id = message.getId()
     quando[id] = Utilities.formatDate(message.getDate(), FUSO, 'dd/MM HH:mm')
     const lido = lerMensagem_(message)
@@ -50,6 +52,11 @@ function rodar() {
     if (cnpj) item.cnpj = cnpj
     enviar.push(item)
   }
+  for (const message of mensagensEstranhas_(JANELA_DIAS)) {
+    const id = message.getId()
+    quando[id] = Utilities.formatDate(message.getDate(), FUSO, 'dd/MM HH:mm')
+    problemas.push({ id, motivo: 'remetente ou assunto diferente do esperado' })
+  }
 
   for (let i = 0; i < enviar.length; i += LOTE) {
     const resposta = chamar_(config, 'post', '', { proofs: enviar.slice(i, i + LOTE) })
@@ -59,7 +66,9 @@ function rodar() {
     }
   }
   console.log(enviar.length + ' comprovante(s) de recebedor cadastrado enviado(s). Modo: ' + (cadastro.mode === 'live' ? 'Valendo' : 'Ensaio') + '.')
-  avisarProblemas_(props, problemas, quando)
+  // A week with nothing from the bank usually means the filter, the sender or the subject changed.
+  const calado = !doBanco.some(m => m.getDate().getTime() >= Date.now() - SILENCIO_DIAS * UM_DIA)
+  avisarProblemas_(props, problemas, quando, calado)
 }
 
 // Sends nothing. Lists who was paid in the last 60 days, so that the receivers can be registered, and the beginning of
@@ -126,23 +135,37 @@ function chamar_(config, method, caminho, corpo) {
 }
 
 // Message by message: a conversation piles up many receipts, and may hold other messages.
-function mensagensDoBanco_(dias) {
-  const busca = 'label:' + MARCADOR + ' from:' + REMETENTE + ' subject:"' + ASSUNTO + '" newer_than:' + dias + 'd'
+function mensagens_(busca, dias) {
   const desde = Date.now() - dias * UM_DIA
   const achadas = []
   for (let inicio = 0; ; inicio += 100) {
     const conversas = GmailApp.search(busca, inicio, 100)
     for (const conversa of conversas) {
       for (const message of conversa.getMessages()) {
-        const de = message.getFrom()
-        const endereco = (/<([^<>]*)>\s*$/.exec(de) || [null, de])[1].trim().toLowerCase()
-        if (endereco !== REMETENTE || message.getSubject().trim() !== ASSUNTO) continue
-        if (message.isInTrash() || message.getDate().getTime() < desde) continue
-        achadas.push(message)
+        if (!message.isInTrash() && message.getDate().getTime() >= desde) achadas.push(message)
       }
     }
     if (conversas.length < 100) return achadas
   }
+}
+
+function endereco_(message) {
+  const de = message.getFrom()
+  return (/<([^<>]*)>\s*$/.exec(de) || [null, de])[1].trim().toLowerCase()
+}
+
+function esperada_(message) {
+  return endereco_(message) === REMETENTE && message.getSubject().trim() === ASSUNTO
+}
+
+function mensagensDoBanco_(dias) {
+  return mensagens_('label:' + MARCADOR + ' from:' + REMETENTE + ' subject:"' + ASSUNTO + '" newer_than:' + dias + 'd', dias).filter(esperada_)
+}
+
+// E-mails of the bank that the search above never shows (a returned Pix may be one of them).
+function mensagensEstranhas_(dias) {
+  return mensagens_('label:' + MARCADOR + ' newer_than:' + dias + 'd', dias)
+    .filter(m => /@(?:[a-z0-9-]+\.)*c6bank\.com\.br$/.test(endereco_(m)) && !esperada_(m))
 }
 
 function lerMensagem_(message) {
@@ -164,12 +187,21 @@ function esquecerAntigos_(props) {
   }
 }
 
-// Failing the run is what makes Google e-mail the owner. Each message is warned about only once.
-function avisarProblemas_(props, problemas, quando) {
+// Failing the run is what makes Google e-mail the owner. Each message is warned about only once, a silence once a week.
+function avisarProblemas_(props, problemas, quando, calado) {
+  const avisos = []
   const novos = problemas.filter(p => !props.getProperty('erro:' + p.id))
-  if (!novos.length) return
-  for (const p of novos) props.setProperty('erro:' + p.id, String(Date.now()))
-  const lista = novos.slice(0, 5).map(p => quando[p.id] + ' (' + p.motivo + ')').join('; ')
-  throw new Error('O que dava para ler foi enviado. Mas ' + novos.length + ' e-mail(s) do C6 no marcador ' + MARCADOR +
-    ' ficaram de fora; confira e, se for o caso, dê a baixa à mão. E-mail(s) de: ' + lista + (novos.length > 5 ? ' e outros' : '') + '.')
+  if (novos.length) {
+    for (const p of novos) props.setProperty('erro:' + p.id, String(Date.now()))
+    const lista = novos.slice(0, 5).map(p => quando[p.id] + ' (' + p.motivo + ')').join('; ')
+    avisos.push('O que dava para ler foi enviado. Mas ' + novos.length + ' e-mail(s) do C6 no marcador ' + MARCADOR +
+      ' ficaram de fora; confira e, se for o caso, dê a baixa à mão. E-mail(s) de: ' + lista + (novos.length > 5 ? ' e outros' : '') + '.')
+  }
+  if (!calado) props.deleteProperty('erro:silencio')
+  else if (Date.now() - Number(props.getProperty('erro:silencio')) >= SILENCIO_DIAS * UM_DIA) {
+    props.setProperty('erro:silencio', String(Date.now()))
+    avisos.push('Nenhum e-mail de Pix do C6 chegou ao marcador ' + MARCADOR + ' nos últimos ' + SILENCIO_DIAS +
+      ' dias. Se você fez Pix, confira o filtro do Gmail: a baixa automática pode estar parada.')
+  }
+  if (avisos.length) throw new Error(avisos.join(' '))
 }

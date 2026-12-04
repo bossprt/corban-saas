@@ -15,6 +15,8 @@ Ele **só lê** o Gmail: não envia, não apaga e não muda nada. Mesmo assim, o
 No Corban já publicado:
 
 1. **Cadastros › Recebedores do Pix** (administrador): escolha a conta bancária, o grupo do Telegram e deixe em **Ensaio**.
+   Preencha o número do grupo: **sem ele o Ensaio não avisa nada**. O robô e o número do Telegram são preparados
+   junto com quem publica o sistema.
 2. **Configuração › API**: crie uma chave com o uso **Comprovantes (baixa automática)**. Copie na hora: ela aparece uma vez.
    Não mande a chave para ninguém, nem em conversa.
 
@@ -31,12 +33,13 @@ No Gmail: o filtro que põe os e-mails do C6 no marcador **Comprovantes** precis
 5. Ainda em **Configurações do projeto**, em **Propriedades do script**, adicione:
    - `CORBAN_URL`: o endereço do Corban, começando com `https://`, sem nada depois do nome do site;
    - `CORBAN_KEY`: a chave que você copiou.
-6. No editor, escolha a função **listarRecebedores** e clique em **Executar**. O Google pede a autorização.
+6. Clique no arquivo **Código.gs** (a lista de funções mostra só as do arquivo aberto), escolha **listarRecebedores**
+   e clique em **Executar**. O Google pede a autorização.
    Como o programa é seu, aparece o aviso de "app não verificado": clique em **Avançado** e siga para o projeto.
 7. Olhe o **Registro de execução**: ali está quem recebeu Pix nos últimos 60 dias. Nada foi enviado ao Corban.
    Cadastre em **Recebedores do Pix** só os fornecedores que têm conta a pagar.
    Se aparecer "E-mails do C6 que o programa não lê", copie essas linhas e mostre para quem cuida do sistema.
-8. Escolha **rodar** e clique em **Executar** para o primeiro teste. No Ensaio, o aviso chega no Telegram e
+8. Ainda em **Código.gs**, escolha **rodar** e clique em **Executar** para o primeiro teste. No Ensaio, o aviso chega no Telegram e
    nada é gravado.
 9. Escolha **criarGatilho** e clique em **Executar**. Pronto: ele passa a rodar sozinho.
 10. Opcional: em **Acionadores** (relógio), edite cada um para **notificar imediatamente** em caso de falha.
@@ -57,6 +60,8 @@ O programa para de propósito e o Google avisa você. A mensagem diz o motivo:
 | mensalidade em atraso | regularizar a mensalidade |
 | falta configurar | conferir a conta bancária em Recebedores do Pix |
 | texto que o programa não conhece | abrir o e-mail daquele dia e hora; dar a baixa à mão se for o caso; mostrar o texto a quem cuida do sistema |
+| remetente ou assunto diferente | abrir o e-mail daquele dia e hora: pode ser Pix **devolvido**; mostrar a quem cuida do sistema |
+| nenhum e-mail do C6 nos últimos 7 dias | se você fez Pix, conferir o filtro do Gmail e o marcador **Comprovantes** |
 | sem a assinatura do banco | **desconfie**: pode ser e-mail falso. Não clique em nada dele |
 | o sistema não aceitou | dar a baixa à mão e avisar quem cuida do sistema |
 
@@ -64,4 +69,5 @@ Cada e-mail problemático é avisado uma vez só.
 
 ## Desligar
 
-Qualquer um dos dois basta: revogar a chave em **Configuração › API**, ou apagar os acionadores no Google.
+Apague os três **Acionadores** no Google (o programa para de rodar). Em caso de dúvida sobre a chave, revogue-a também
+em **Configuração › API**; só revogar a chave, sem apagar os acionadores, gera um aviso de erro a cada rodada.

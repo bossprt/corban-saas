@@ -11,15 +11,20 @@ function cleanName(s) {
 
 // How names are compared: same as private.fin_norm_name in the database.
 function normName(s) {
-  return cleanName(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim()
+  return cleanName(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim()
 }
 
 // The only wording known: "Pix enviado no valor de R$ X, para NAME, CNPJ|CPF NUMBER, em DD/MM/AAAA". Anything else, or a
 // text with two of these, is not read.
 function parseProof(body) {
-  const text = String(body).replace(/[​-‍﻿­]/g, '').replace(/\s+/g, ' ')
+  const text = String(body).replace(/[\u200b-\u200d\ufeff\u00ad]/g, '').replace(/\s+/g, ' ')
   const found = Array.from(text.matchAll(/Pix enviado no valor de R\$ ?(\d{1,3}(?:\.\d{3})*|\d+),(\d{2}), para (.{1,200}?), (?:CNPJ|CPF)(?:\/(?:CNPJ|CPF))?:? ?([0-9Xx*•./ -]{6,20}?), em (\d{2})\/(\d{2})\/(\d{4})(?!\d)/g))
   if (found.length !== 1) return null
+  // Whoever sends a Pix writes free text, which the bank may repeat in the e-mail about a Pix received. So the sentence
+  // only counts when it opens the subject matter: no value and no other kind of operation before it.
+  const before = text.slice(0, found[0].index)
+  if (/R\$/.test(before) || /receb|agend|devol|estorn|cancel/i.test(before)) return null
+  if (/Pix (?:recebido|agendado|devolvido|estornado|cancelado)|recebeu um Pix/i.test(text)) return null
   const [, whole, cents, name, document, day, month, year] = found[0]
   const amount = `${whole.replace(/\./g, '')}.${cents}`
   const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)))

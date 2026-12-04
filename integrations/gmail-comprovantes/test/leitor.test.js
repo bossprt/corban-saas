@@ -2,6 +2,8 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const { createHash } = require('node:crypto')
+const { readFileSync } = require('node:fs')
+const { join } = require('node:path')
 const { normName, parseProof, isAuthenticC6, isRegistered } = require('../Leitor.js')
 
 const sha = s => createHash('sha256').update(s, 'utf8').digest('hex')
@@ -45,7 +47,31 @@ test('anything else is not read', () => {
   for (const text of no) assert.equal(parseProof(text), null, text)
 })
 
-const google = result => `Authentication-Results: mx.google.com;\r\n       ${result};\r\n       spf=pass (google.com: domain designates 192.0.2.1 as permitted sender) smtp.mailfrom=no-reply@c6bank.com.br`
+// A Pix message is free text typed by the payer: a received-Pix e-mail must never be read as a payment of ours.
+test('a sentence written inside another e-mail is not read', () => {
+  const no = [
+    `Pix recebido no valor de R$ 0,01, de Beltrano, em 03/12/2026. Mensagem: ${body}`,
+    `Você recebeu um Pix de R$ 0,01. Mensagem: ${body}`,
+    `Recebimento confirmado. ${body}`,
+    `Valor: R$ 0,01 Mensagem: ${body}`,
+    `${body} Pix recebido`,
+    `Pix agendado para amanhã. ${body}`,
+    `Estorno. ${body}`,
+  ]
+  for (const text of no) assert.equal(parseProof(text), null, text)
+  assert.deepEqual(parseProof(`Olá, Fulano. ${body} Esta é uma mensagem automática, não responda.`), parsed)
+})
+
+// The owner installs by copy and paste: an invisible character lost on the way would change the rules.
+test('the program files carry no invisible characters', () => {
+  for (const file of ['Leitor.js', 'Code.js']) {
+    const source = readFileSync(join(__dirname, '..', file), 'utf8')
+    const hidden = Array.from(source).map(c => c.codePointAt(0)).filter(c => (c >= 0x300 && c <= 0x36f) || (c >= 0x200b && c <= 0x200d) || c === 0xfeff || c === 0xad || c === 0xa0)
+    assert.deepEqual(hidden, [], file)
+  }
+})
+
+const google = result =>`Authentication-Results: mx.google.com;\r\n       ${result};\r\n       spf=pass (google.com: domain designates 192.0.2.1 as permitted sender) smtp.mailfrom=no-reply@c6bank.com.br`
 const raw = (...headers) => `Delivered-To: dono@exemplo.test\r\n${headers.join('\r\n')}\r\nFrom: C6 Bank <no-reply@c6bank.com.br>\r\nSubject: x\r\n\r\ncorpo`
 const good = 'dkim=pass header.i=@c6bank.com.br header.s=s1 header.b=abc'
 

@@ -178,17 +178,44 @@ test('a receipt the system calls invalid is warned once', () => {
   w.run('rodar')
 })
 
-test('other senders, subjects, old and deleted messages are not even read', () => {
+// A message of no interest, so that a run with nothing to send is not a silent week.
+const usual = () => mail(sent('1,00', 'Nome Sem Cadastro'))
+
+test('other senders, old and deleted messages are not even read', () => {
   const body = sent('1,00', 'Empresa Exemplo')
   const w = program([
+    usual(),
     mail(body, { from: 'Alguém <alguem@exemplo.test>' }),
     mail(body, { from: '"no-reply@c6bank.com.br" <golpe@exemplo.test>' }),
-    mail(body, { title: 'Re: outra coisa' }),
+    mail(body, { from: 'x@c6bank.com.br.exemplo.test' }),
     mail(body, { age: 20 }),
     mail(body, { trash: true }),
   ])
   w.run('rodar')
   assert.equal(w.posted().length, 0)
+})
+
+test('a bank e-mail with another sender or subject is not sent, and is warned once', () => {
+  const body = sent('1,00', 'Empresa Exemplo')
+  const w = program([mail(body, { title: 'Pix devolvido' }), mail(body, { from: 'C6 <avisos@mail.c6bank.com.br>' }), mail(body)])
+  assert.throws(() => w.run('rodar'), /2 e-mail.*remetente ou assunto/s)
+  assert.equal(w.posted().length, 1)
+  assert.ok(w.searches.some(q => q === 'label:Comprovantes newer_than:14d'))
+  w.run('rodar')
+})
+
+test('a week without any bank e-mail is warned, once a week', () => {
+  for (const messages of [[], [mail(sent('1,00', 'Empresa Exemplo'), { age: 9 })]]) {
+    const w = program(messages)
+    assert.throws(() => w.run('rodar'), /7 dias.*parada/s)
+    w.run('rodar')
+    w.store.set('erro:silencio', String(Date.now() - 8 * DAY))
+    assert.throws(() => w.run('rodar'), /7 dias/)
+  }
+  // When the e-mails come back, the next silence is warned again.
+  const w = program([usual()], { props: { CORBAN_URL: 'https://corban.exemplo.test', CORBAN_KEY: KEY, 'erro:silencio': String(Date.now()) } })
+  w.run('rodar')
+  assert.equal(w.store.has('erro:silencio'), false)
 })
 
 test('more than 50 receipts go in more than one call', () => {
@@ -199,7 +226,7 @@ test('more than 50 receipts go in more than one call', () => {
 
 test('forgets marks older than 30 days and keeps the settings', () => {
   const old = String(Date.now() - 31 * DAY)
-  const w = program([], { props: { CORBAN_URL: 'https://corban.exemplo.test', CORBAN_KEY: KEY, 'visto:a': old, 'erro:b': old, 'visto:c': String(Date.now()) } })
+  const w = program([usual()], { props: { CORBAN_URL: 'https://corban.exemplo.test', CORBAN_KEY: KEY, 'visto:a': old, 'erro:b': old, 'visto:c': String(Date.now()) } })
   w.run('rodar')
   assert.deepEqual([...w.store.keys()].sort(), ['CORBAN_KEY', 'CORBAN_URL', 'visto:c'])
 })
