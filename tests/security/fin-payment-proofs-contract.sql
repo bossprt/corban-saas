@@ -463,7 +463,7 @@ select pg_temp.chk('finance module off: module_disabled', pg_temp.r('b_off')->>'
 update public.organization_modules set enabled = true where organization_id = (select org_b from ids) and module_key = 'financeiro';
 select pg_temp.act_as((select admin_b from ids));
 set local role authenticated;
-select public.fin_save_proof_settings((select org_b from ids), pg_temp.id('bank_b'), 'live', null);
+select public.fin_save_proof_settings((select org_b from ids), pg_temp.id('bank_b'), 'live', '-1009999999');
 select public.fin_save_payee_link((select org_b from ids), null, 'Fornecedor So Da B', null, 'Fornecedor So Da B', true);
 reset role;
 select pg_temp.raw('b_cross', pg_temp.key_b(), jsonb_build_object('proofs', jsonb_build_array(pg_temp.p('bb2', 'Agua Exemplo', '80.00'))));
@@ -670,11 +670,37 @@ select pg_temp.chk('not even written directly',
     (select org from ids), 'mista', 'ck_live_x', repeat('a', 64), 'contracts.write', 'proofs.write')) like '%api_keys_scopes_check%');
 
 ---------------------------------------------------------------------------------------------------------------------
+-- A notice that does not arrive must be visible (the notice is how the owner learns of every settlement).
+---------------------------------------------------------------------------------------------------------------------
+create function pg_temp.failed(p_org uuid) returns boolean language sql as $$
+  select notice_failed_at is not null from public.fin_proof_settings where organization_id = p_org
+$$;
+select pg_temp.act_as((select admin_user from ids));
+set local role authenticated;
+select pg_temp.chk('live needs a Telegram group',
+  pg_temp.err(format('select public.fin_save_proof_settings(%L, %L, %L, null)', (select org from ids), pg_temp.id('bank'), 'live')) = 'fin_proof_chat_required');
+reset role;
+select public.api_note_proof_notice(pg_temp.key_a(), false);
+select pg_temp.chk('a notice that failed is remembered, for that company only',
+  pg_temp.failed((select org from ids)) and not pg_temp.failed((select org_b from ids)));
+select public.api_note_proof_notice(pg_temp.key_a(), true);
+select pg_temp.chk('the next notice that arrives clears it', not pg_temp.failed((select org from ids)));
+select public.api_note_proof_notice(pg_temp.key_a(), false);
+select pg_temp.settings('rehearsal');
+select pg_temp.chk('saving the settings again clears it', not pg_temp.failed((select org from ids)));
+select public.api_note_proof_notice('ck_live_nada', false);
+select pg_temp.chk('an unknown key records nothing', not pg_temp.failed((select org from ids)) and not pg_temp.failed((select org_b from ids)));
+select pg_temp.chk('only the server records how a notice went',
+  not has_function_privilege('authenticated', 'public.api_note_proof_notice(text,boolean)', 'execute')
+  and not has_function_privilege('anon', 'public.api_note_proof_notice(text,boolean)', 'execute')
+  and has_function_privilege('service_role', 'public.api_note_proof_notice(text,boolean)', 'execute'));
+
+---------------------------------------------------------------------------------------------------------------------
 -- End
 ---------------------------------------------------------------------------------------------------------------------
 select check_name, ok from results order by ok, check_name;
 do $$ begin
-  if exists (select 1 from results where ok is not true) or (select count(*) from results) <> 101 then raise exception 'payment proofs contract failed'; end if;
+  if exists (select 1 from results where ok is not true) or (select count(*) from results) <> 107 then raise exception 'payment proofs contract failed'; end if;
 end $$;
 select 'payment proofs contract passed' as result;
 

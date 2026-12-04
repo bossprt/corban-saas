@@ -70,6 +70,7 @@ export const FEEDBACK = {
   'erro:pix_recebedor': 'Confira o nome no Pix, o fornecedor e o CNPJ (14 números, ou em branco).',
   'erro:pix_recebedor_repetido': 'Esse recebedor já está cadastrado para esse fornecedor.',
   'erro:pix_config': 'Confira a configuração: o número do grupo do Telegram só tem números (pode começar com -).',
+  'erro:pix_sem_grupo': 'Para ligar o “Valendo”, informe o número do grupo do Telegram: é por ele que você fica sabendo de cada baixa.',
   'erro:pix_confirmar_valendo': 'Para ligar o “Valendo”, confirme a pergunta que aparece ao salvar.',
   'erro:fin_ja_lancado': 'Já lançado no financeiro.',
   'erro:fin_extrato_repetido': 'Este extrato já foi importado.',

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { autoSettleLine, candidateBills, formatCnpj, normName, proofActions, supplierChoices } from '../../src/lib/finance/proof-screen'
+import { autoSettleLine, candidateBills, formatCnpj, matchingLinks, normName, proofActions, supplierChoices } from '../../src/lib/finance/proof-screen'
 
 // Every name and value here is invented (public repository).
 test('supplier names compare like the database does (private.fin_norm_name)', () => {
@@ -37,6 +37,14 @@ test('candidate bills: a receiver also matches by CNPJ, and an unknown receiver 
   assert.deepEqual(candidateBills({ payee_key: 'QUALQUER', cnpj: null, amount: '10.50' }, links, bills), [])
   // Both sides have a CNPJ and they differ: the equal name is not enough (same rule as the database).
   assert.deepEqual(candidateBills({ payee_key: 'OUTRO NOME', cnpj: '99999999000100', amount: '10.50' }, links, bills), [])
+})
+
+test('a receipt whose receiver was deactivated or changed matches no link, so the screen can say so', () => {
+  const off = links.map(l => ({ ...l, is_active: false }))
+  assert.deepEqual(matchingLinks({ payee_key: 'PADARIA EXEMPLO LTDA', cnpj: null }, off), [])
+  assert.deepEqual(matchingLinks({ payee_key: 'PADARIA EXEMPLO LTDA', cnpj: null }, links).map(l => l.counterpart_key), ['PADARIA DA ESQUINA'])
+  // Two CNPJs that differ: the equal name is not the same receiver.
+  assert.deepEqual(matchingLinks({ payee_key: 'OUTRO NOME', cnpj: '99999999000100' }, links), [])
 })
 
 test('actions: money that came back can only be dismissed', () => {

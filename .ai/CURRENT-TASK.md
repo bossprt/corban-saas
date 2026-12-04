@@ -141,7 +141,7 @@
 
 ## Baixa automática por comprovante de Pix (03/12/2026, em andamento)
 - Branch `claude/elastic-kilby-13b46f` (local, sem PR, **nada em produção**). Plano: `docs/superpowers/plans/2026-12-03-baixa-automatica-comprovantes.md`.
-- Fase 1 (regra no banco) feita, revisada e testada no banco local. Próxima: Fase 2 (entrada, telas, Telegram), com imagem das telas antes e o "pode" do dono.
+- Fases 1 (regra no banco) e 2 (entrada, telas, aviso no Telegram) feitas e testadas no banco local. Próxima: fase 3 (programa do Gmail); depois fase 4 (publicar e ligar o ensaio), cada passo com o "pode" do dono.
 - Antes de ligar de verdade: amostra de e-mail de Pix devolvido.
 
 ## Validado com o dono

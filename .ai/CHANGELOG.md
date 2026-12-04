@@ -49,6 +49,11 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ### Segurança: contrato duplicado fora do escopo (04/12/2026)
 - Segurança: em Novo contrato e na importação de contratos, um banco + ADE que já existe só devolve o contrato existente a quem pode vê-lo. Para quem não pode, o sistema recusa com "Já existe um contrato com esse banco e número (ADE). Peça ao gestor para conferir.", sem abrir nem informar o contrato, e nada é duplicado. Migration `20261204121818_direct_proposal_duplicate_scope_v1`; teste `tests/security/direct-proposal-duplicate-scope-contract.sql`.
+### Baixa automática por comprovante de Pix, fase 2: entrada, telas e aviso, ainda não publicada (03/12/2026)
+- Adicionado (imagem aprovada pelo dono): `POST /api/v1/payment-proofs` e `GET /api/v1/payment-proofs/receivers`; aviso no Telegram (`TELEGRAM_BOT_TOKEN`, opcional); tela "A conferir" no Financeiro; "Recebedores do Pix" em Cadastros (conta, grupo do Telegram, Ensaio/Valendo com confirmação); histórico "Baixado automaticamente"; uso de chave "Comprovantes".
+- Segurança (revisão independente): aviso do Telegram que não chega fica registrado e aparece nas telas (`notice_failed_at`, `api_note_proof_notice`, só pelo servidor); "Valendo" exige o grupo do Telegram; recebedor desativado com Pix pendente é avisado na tela. Contrato com 107 verificações.
+- Conferido na tela com banco local e empresa inventada (dados removidos depois). A chamada completa com uma chave de verdade ainda não foi feita. Nada em produção.
+
 ### Baixa automática por comprovante de Pix, fase 1: regra no banco, ainda não publicada (03/12/2026)
 - Adicionado (desenho v2 aprovado pelo dono): ligação recebedor do Pix → fornecedor, registro de comprovantes usados, regra que só baixa quando há exatamente uma conta aberta, manual, de mesmo valor, vencida ou a vencer em 10 dias; dúvida só é resolvida por pessoa logada; começa em modo ensaio (não grava nada).
 - Segurança: chave com escopo `proofs.write`, que não pode ser combinado com outro; entradas só pelo servidor; CPF no nome do recebedor não é gravado.

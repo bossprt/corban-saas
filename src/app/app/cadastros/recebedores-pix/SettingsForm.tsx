@@ -24,8 +24,8 @@ export function SettingsForm({ saved, bankId, chatId, banks }: { saved: 'rehears
           </select>
         </label>
         <label className="text-[13px] font-medium text-ink-soft">Número do grupo do Telegram
-          <input name="telegram_chat_id" defaultValue={chatId} inputMode="numeric" pattern="-?[0-9]{5,20}" maxLength={21} className="field mt-1.5 w-full" />
-          <span className="mt-1 block text-xs font-normal text-muted">Os avisos vão para este grupo. Em branco, nenhum aviso é enviado.</span>
+          <input name="telegram_chat_id" defaultValue={chatId} required={mode === 'live'} inputMode="numeric" pattern="-?[0-9]{5,20}" maxLength={21} className="field mt-1.5 w-full" />
+          <span className="mt-1 block text-xs font-normal text-muted">Os avisos vão para este grupo. Obrigatório no Valendo.</span>
         </label>
       </div>
       <fieldset className="space-y-1.5">

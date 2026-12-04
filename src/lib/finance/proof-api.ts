@@ -5,7 +5,7 @@ import { proofNoticeText, type NoticeItem, type ProofMode } from './proof-notice
 
 export type ProofDeps = {
   rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>
-  notify: (chatId: string, text: string) => Promise<void>
+  notify: (chatId: string, text: string) => Promise<boolean>
   siteUrl: string
 }
 
@@ -60,9 +60,12 @@ export async function ingestProofs(request: Request, deps: ProofDeps): Promise<R
   // In rehearsal "A conferir" stays empty (nothing is written), so the message points at the bills.
   const link = `${deps.siteUrl}/app/financeiro/empresa${mode === 'live' ? '/conferir' : ''}`
   const text = proofNoticeText({ items: reply.notice?.items ?? [] }, mode, link)
-  if (chatId && text) {
-    // The receipts are already recorded; a failed message must not make the sender repeat or lose them.
-    try { await deps.notify(chatId, text) } catch { /* nothing to log: the text names who was paid */ }
+  if (text) {
+    // The receipts are already recorded: a failed message must not make the sender repeat or lose them. It is recorded
+    // instead (no content, nothing logged), so the screens say that notices are not arriving.
+    let arrived = false
+    try { arrived = !!chatId && await deps.notify(chatId, text) } catch { /* counted as not arrived */ }
+    try { await deps.rpc('api_note_proof_notice', { p_key: key, p_ok: arrived }) } catch { /* the answer still stands */ }
   }
   // Only these two: the notice says what happened to the money and goes to the owner alone.
   return Response.json({ mode, results: reply.results }, { status: 200, headers: NO_STORE })

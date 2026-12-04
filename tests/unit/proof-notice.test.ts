@@ -73,7 +73,7 @@ function deps(reply: unknown, over: { blocked?: boolean; notify?: ProofDeps['not
       if (fn === 'api_billing_blocked') return { data: over.blocked ?? false, error: null }
       return over.rpcError ? { data: null, error: new Error('db') } : { data: reply, error: null }
     },
-    notify: over.notify ?? (async (chatId, text) => { sent.push({ chatId, text }) }),
+    notify: over.notify ?? (async (chatId, text) => { sent.push({ chatId, text }); return true }),
     siteUrl: 'https://example.test',
   }
   return { d, calls, sent }
@@ -86,7 +86,7 @@ test('proof entrance: answers only what happened per e-mail and sends the notice
   assert.equal(res.status, 200)
   assert.equal(res.headers.get('cache-control'), 'no-store')
   assert.deepEqual(await res.json(), { mode: 'rehearsal', results: [{ message_id: 'm1', status: 'received' }] })
-  assert.deepEqual(calls.map(c => c.fn), ['api_billing_blocked', 'api_ingest_payment_proofs'])
+  assert.deepEqual(calls.map(c => c.fn), ['api_billing_blocked', 'api_ingest_payment_proofs', 'api_note_proof_notice'])
   assert.deepEqual(calls[1].args, { p_key: KEY, p_payload: JSON.parse(BODY) })
   assert.equal(sent.length, 1)
   assert.equal(sent[0].chatId, '-1000000000000')
@@ -111,6 +111,25 @@ test('proof entrance: no chat or nothing to tell sends no message', async () => 
 test('proof entrance: a Telegram failure never fails the request', async () => {
   const { d } = deps(answer, { notify: async () => { throw new Error('telegram down') } })
   assert.equal((await ingestProofs(post(BODY), d)).status, 200)
+})
+
+test('proof entrance: how the notice went is recorded, so a silent failure shows on screen', async () => {
+  const noted = (calls: { fn: string; args: Record<string, unknown> }[]) => calls.filter(c => c.fn === 'api_note_proof_notice').map(c => c.args)
+  const cases: [ProofDeps['notify'] | undefined, unknown, boolean][] = [
+    [undefined, answer, true],
+    [async () => false, answer, false],
+    [async () => { throw new Error('telegram down') }, answer, false],
+    // There was something to tell and no group to tell it to.
+    [undefined, { ...answer, notice: { chat_id: null, items: [item()] } }, false],
+  ]
+  for (const [notify, reply, ok] of cases) {
+    const { d, calls } = deps(reply, { notify })
+    assert.equal((await ingestProofs(post(BODY), d)).status, 200)
+    assert.deepEqual(noted(calls), [{ p_key: KEY, p_ok: ok }])
+  }
+  const quiet = deps({ ...answer, notice: { chat_id: '-1000000000000', items: [] } })
+  await ingestProofs(post(BODY), quiet.d)
+  assert.deepEqual(noted(quiet.calls), [])
 })
 
 test('proof entrance: database errors keep their HTTP meaning and carry no notice', async () => {
@@ -159,13 +178,15 @@ test('receivers: gives back only the mode and the scrambled fingerprints', async
   assert.equal(none.status, 401)
 })
 
-test('telegram: sends plain text, and never throws', async () => {
+test('telegram: sends plain text, says whether it arrived, and never throws', async () => {
   const calls: { url: string; body: unknown }[] = []
   const ok = (async (url: string, init: RequestInit) => { calls.push({ url, body: JSON.parse(String(init.body)) }); return new Response('{}') }) as typeof fetch
-  await sendTelegramWith('TOKEN', '-1000000000000', 'oi & <b>', ok)
+  assert.equal(await sendTelegramWith('TOKEN', '-1000000000000', 'oi & <b>', ok), true)
   assert.deepEqual(calls, [{ url: 'https://api.telegram.org/botTOKEN/sendMessage', body: { chat_id: '-1000000000000', text: 'oi & <b>', disable_web_page_preview: true } }])
-  await sendTelegramWith(undefined, '-1000000000000', 'oi', ok)
-  await sendTelegramWith('TOKEN', '', 'oi', ok)
+  assert.equal(await sendTelegramWith(undefined, '-1000000000000', 'oi', ok), false)
+  assert.equal(await sendTelegramWith('TOKEN', '', 'oi', ok), false)
   assert.equal(calls.length, 1)
-  await sendTelegramWith('TOKEN', '1', 'oi', (async () => { throw new Error('offline') }) as typeof fetch)
+  // Telegram answers "chat not found" or "bot was kicked" with an error status, not an exception.
+  assert.equal(await sendTelegramWith('TOKEN', '1', 'oi', (async () => new Response('{"ok":false}', { status: 400 })) as typeof fetch), false)
+  assert.equal(await sendTelegramWith('TOKEN', '1', 'oi', (async () => { throw new Error('offline') }) as typeof fetch), false)
 })

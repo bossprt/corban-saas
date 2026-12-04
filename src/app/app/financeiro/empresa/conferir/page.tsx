@@ -5,8 +5,9 @@ import { can } from '@/lib/access'
 import { requireAppContext } from '@/lib/appContext'
 import { brl, dayLabel } from '@/lib/finance/labels'
 import { PROOF_REASON_SCREEN } from '@/lib/finance/proof-notice'
-import { candidateBills, emailWhen, proofActions, type PayeeLink } from '@/lib/finance/proof-screen'
+import { candidateBills, emailWhen, matchingLinks, proofActions, type PayeeLink } from '@/lib/finance/proof-screen'
 import { FinanceTabs } from '../FinanceTabs'
+import { NoticeFailed } from '@/components/NoticeFailed'
 import { approveProof, dismissProof } from './actions'
 
 type Proof = { id: string; payee_name: string; payee_key: string; cnpj: string | null; amount: string; paid_on: string; received_at: string; status: string; reason: string | null; entry_id: string | null }
@@ -30,7 +31,7 @@ export default async function ProofReviewPage() {
       .eq('organization_id', org).eq('status', 'settled').order('created_at', { ascending: false }).limit(20),
     supabase.from('fin_payee_links').select('is_active,payee_key,cnpj,counterpart,counterpart_key').eq('organization_id', org),
     supabase.from('fin_chart_accounts').select('id').eq('organization_id', org).eq('system_key', 'payout'),
-    supabase.from('fin_proof_settings').select('mode').eq('organization_id', org).maybeSingle(),
+    supabase.from('fin_proof_settings').select('mode,telegram_chat_id,notice_failed_at').eq('organization_id', org).maybeSingle(),
   ])
   const pending = (waiting ?? []) as Proof[]
   const settled = (done ?? []) as Pick<Proof, 'id' | 'payee_name' | 'amount' | 'paid_on' | 'entry_id'>[]
@@ -49,11 +50,14 @@ export default async function ProofReviewPage() {
   const openBills = ((openRows ?? []) as Bill[]).filter(b => !payoutAccounts.has(b.account_id))
   const entry = new Map(((entryRows ?? []) as { id: string; description: string; status: string }[]).map(e => [e.id, e]))
 
-  const supplierOf = (p: Proof) => links.find(l => l.is_active && (l.payee_key === p.payee_key || (!!l.cnpj && l.cnpj === p.cnpj)))?.counterpart ?? p.payee_name
+  const supplierOf = (p: Proof) => matchingLinks(p, links)[0]?.counterpart ?? p.payee_name
+  // Deactivated or changed after the receipt arrived: say that, never "launch the bill" (it would be typed twice).
+  const unlinked = (p: Proof) => proofActions(p).canSettle && !matchingLinks(p, links).length
   const entries = (ver: string, search: string, extra = '') => `${BASE}?ver=${ver}&busca=${encodeURIComponent(search)}${extra}`
 
   // Where the person goes when the answer is not a one-click settlement.
   const wayOut = (p: Proof, found: number) => {
+    if (unlinked(p)) return { href: '/app/cadastros/recebedores-pix', label: 'Ver Recebedores do Pix' }
     const settledEntry = p.entry_id ? entry.get(p.entry_id) : undefined
     if (p.reason === 'returned_after_settle' && settledEntry) return { href: entries('todos', settledEntry.description, `&historico=${p.entry_id}#l-${p.entry_id}`), label: 'Abrir a conta em Lançamentos' }
     if (p.status === 'no_entry' && !found) return { href: `${BASE}?novo=1#novo`, label: '+ Lançar a conta' }
@@ -61,6 +65,7 @@ export default async function ProofReviewPage() {
     return { href: entries('pagar', supplierOf(p)), label: 'Abrir a conta em Lançamentos' }
   }
   const why = (p: Proof, found: number) => {
+    if (unlinked(p)) return 'Esse recebedor foi desativado ou alterado em Recebedores do Pix. Reative para dar a baixa, ou descarte.'
     if (p.status !== 'no_entry') return PROOF_REASON_SCREEN[p.reason ?? ''] ?? 'Confira antes de decidir.'
     return found ? 'A conta já aparece abaixo. Confira e dê a baixa.'
       : `Não há conta aberta de “${supplierOf(p)}”. Lance a conta para esse fornecedor e volte aqui para dar a baixa, ou descarte.`
@@ -73,7 +78,8 @@ export default async function ProofReviewPage() {
       <FinanceTabs current={`${BASE}/conferir`} />
 
       {!settings ? <p className="mb-3 rounded-[10px] border border-line bg-surface px-4 py-3 text-sm text-ink-soft">A baixa automática ainda não foi configurada. O Administrador configura em <Link href="/app/cadastros/recebedores-pix" className="text-brand underline">Recebedores do Pix</Link>.</p>
-        : settings.mode === 'rehearsal' ? <p className="mb-3 rounded-[10px] border border-[#FAC775] bg-[#FAEEDA] px-4 py-3 text-sm text-[#854F0B]">A baixa automática está em <b>ensaio</b>: nada é gravado aqui. Os avisos chegam só no Telegram.</p> : null}
+        : settings.mode === 'rehearsal' ? <p className="mb-3 rounded-[10px] border border-[#FAC775] bg-[#FAEEDA] px-4 py-3 text-sm text-[#854F0B]">A baixa automática está em <b>ensaio</b>: nada é gravado aqui. {settings.telegram_chat_id ? 'Os avisos chegam só no Telegram.' : 'Falta o número do grupo do Telegram: por enquanto nenhum aviso chega.'}</p> : null}
+      <NoticeFailed at={settings?.notice_failed_at} />
 
       {!pending.length ? <Card className="p-5 text-sm text-muted">Nada a conferir.</Card> : (
         <div className="space-y-3">

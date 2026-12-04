@@ -35,6 +35,8 @@ create table public.fin_proof_settings (
   bank_account_id uuid not null,
   start_on date,
   telegram_chat_id text check (telegram_chat_id is null or telegram_chat_id ~ '^-?[0-9]{5,20}$'),
+  -- When the last notice did not arrive (null: it arrived, or nothing was sent yet). No content is kept.
+  notice_failed_at timestamptz,
   updated_by uuid,
   updated_at timestamptz not null default now(),
   foreign key (organization_id, bank_account_id) references public.fin_bank_accounts (organization_id, id),
@@ -155,6 +157,8 @@ begin
     raise exception 'not_authorized';
   end if;
   if v_mode not in ('rehearsal', 'live') or (v_chat is not null and v_chat !~ '^-?[0-9]{5,20}$') then raise exception 'fin_proof_settings_invalid'; end if;
+  -- Settling on its own without telling anyone is not offered: the notice is how a wrong settlement gets noticed.
+  if v_mode = 'live' and v_chat is null then raise exception 'fin_proof_chat_required'; end if;
   if not exists (select 1 from public.fin_bank_accounts b where b.id = p_bank_account and b.organization_id = p_org and b.is_active) then
     raise exception 'fin_bank_account_invalid';
   end if;
@@ -163,7 +167,7 @@ begin
   on conflict (organization_id) do update
   set mode = excluded.mode, bank_account_id = excluded.bank_account_id,
       start_on = case when excluded.mode = 'live' then coalesce(s.start_on, excluded.start_on) end,
-      telegram_chat_id = excluded.telegram_chat_id, updated_by = excluded.updated_by, updated_at = now();
+      telegram_chat_id = excluded.telegram_chat_id, notice_failed_at = null, updated_by = excluded.updated_by, updated_at = now();
 end
 $$;
 
@@ -536,6 +540,23 @@ begin
     'notice', jsonb_build_object('chat_id', s.telegram_chat_id, 'items', v_notice));
 end
 $$;
+
+-- The server says whether the notice arrived, so a notice that stopped working shows on screen instead of passing for
+-- silence. It records only that moment, for the company of a living receipts key.
+create or replace function public.api_note_proof_notice(p_key text, p_ok boolean)
+returns void
+language sql
+security definer
+set search_path to ''
+as $$
+  update public.fin_proof_settings s
+  set notice_failed_at = case when p_ok then null else now() end
+  from public.api_keys k
+  where k.key_hash = encode(extensions.digest(coalesce(p_key, ''), 'sha256'), 'hex') and k.revoked_at is null
+    and 'proofs.write' = any (k.scopes) and s.organization_id = k.organization_id
+$$;
+revoke all on function public.api_note_proof_notice(text, boolean) from public, anon, authenticated;
+grant execute on function public.api_note_proof_notice(text, boolean) to service_role;
 
 revoke all on function private.fin_proof_decide(uuid, text, text, text, numeric, date, jsonb) from public;
 revoke all on function private.fin_settle_by_proof(uuid, uuid, uuid) from public;

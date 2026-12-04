@@ -14,6 +14,7 @@ const back = (code: FeedbackCode): never => { revalidatePath(PAGE); return redir
 const failure = (e: { message?: string; code?: string }): FeedbackCode => {
   const m = String(e.message ?? '')
   if (m.includes('fin_payee_exists')) return 'erro:pix_recebedor_repetido'
+  if (m.includes('fin_proof_chat_required')) return 'erro:pix_sem_grupo'
   if (m.includes('fin_payee_invalid')) return 'erro:pix_recebedor'
   if (m.includes('fin_proof_settings_invalid')) return 'erro:pix_config'
   if (m.includes('fin_bank_account_invalid')) return 'erro:fin_conta_bancaria'

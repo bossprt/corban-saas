@@ -33,6 +33,11 @@
 - For the screens (Task 5): after an undo the receipt stays `settled` pointing at an open bill (show "desfeita"; it cannot be approved again, the person uses the entries screen); format `email_at` defensively.
 - Left for later, minor: the key keeps working if its creator stops being administrator; a bank-statement line turned into a new entry (instead of matched) is not detected; name matching scans the company's entries.
 
+Phase 2 (built and reviewed):
+- `fin_save_proof_settings` refuses `live` without a Telegram chat (`fin_proof_chat_required`); `public.api_note_proof_notice(key, ok)` records a notice that did not arrive.
+- The Gmail program (Tasks 6-7) must tell the owner when the server refuses it (401, 402, 403, 409 `not_configured`, e.g. the bank account was deactivated): otherwise the automation stops silently.
+- `NEXT_PUBLIC_SITE_URL` must be set where it runs (the notice link falls back to the request's host).
+
 ## Global Constraints
 
 - Only Pix sent by C6, amount equal to the cent. No interest, discount or partial payment here.

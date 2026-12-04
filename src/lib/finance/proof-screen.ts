@@ -9,13 +9,17 @@ export const normName = (s: string) =>
 
 export type PayeeLink = { is_active: boolean; payee_key: string; cnpj: string | null; counterpart_key: string }
 
+// The active links of that receiver, matched like the database does: equal CNPJ, or equal name when one side has none.
+// None means it was deactivated or changed after the receipt arrived.
+export function matchingLinks<L extends PayeeLink>(proof: { payee_key: string; cnpj: string | null }, links: L[]): L[] {
+  return links.filter(l => l.is_active && ((!!l.cnpj && l.cnpj === proof.cnpj) || (l.payee_key === proof.payee_key && (!l.cnpj || !proof.cnpj))))
+}
+
 // The open bills a person may settle with this receipt: the same value, of the supplier linked to that receiver.
 export function candidateBills<T extends { counterpart: string | null; amount: string; due_on: string }>(
   proof: { payee_key: string; cnpj: string | null; amount: string }, links: PayeeLink[], openBills: T[],
 ): T[] {
-  const suppliers = new Set(links
-    .filter(l => l.is_active && ((!!l.cnpj && l.cnpj === proof.cnpj) || (l.payee_key === proof.payee_key && (!l.cnpj || !proof.cnpj))))
-    .map(l => l.counterpart_key))
+  const suppliers = new Set(matchingLinks(proof, links).map(l => l.counterpart_key))
   const cents = toCents(String(proof.amount))
   return openBills
     .filter(b => toCents(String(b.amount)) === cents && suppliers.has(normName(b.counterpart ?? '')))
