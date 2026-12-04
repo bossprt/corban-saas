@@ -533,3 +533,54 @@ revoke all on function public.api_payee_fingerprints(text) from public, anon, au
 grant execute on function public.api_payee_fingerprints(text) to service_role;
 revoke all on function public.api_ingest_payment_proofs(text, jsonb) from public, anon, authenticated;
 grant execute on function public.api_ingest_payment_proofs(text, jsonb) to service_role;
+
+-- 7. What was left in doubt: only a signed-in person decides --------------------------------------------------------------
+
+-- Settles the chosen bill with the same screen function a person already uses (permission, open bill, active account).
+-- Money that came back cannot be settled from here.
+create or replace function public.fin_approve_proof(p_proof uuid, p_entry uuid)
+returns void
+language plpgsql
+security definer
+set search_path to ''
+as $$
+declare f public.fin_payment_proofs%rowtype;
+begin
+  select * into f from public.fin_payment_proofs where id = p_proof for update;
+  if f.id is null or auth.uid() is null or not public.has_permission(f.organization_id, 'financeiro.edit') then raise exception 'not_authorized'; end if;
+  if f.kind <> 'sent' or f.status not in ('doubt', 'no_entry') or coalesce(f.reason, '') in ('returned', 'returned_after_settle') then
+    raise exception 'fin_proof_not_pending';
+  end if;
+  if not exists (
+    select 1 from public.fin_entries e
+    join public.fin_chart_accounts a on a.organization_id = e.organization_id and a.id = e.account_id
+    where e.id = p_entry and e.organization_id = f.organization_id and e.direction = 'out' and e.source = 'manual'
+      and e.amount = f.amount and a.system_key is distinct from 'payout'
+  ) then
+    raise exception 'fin_entry_invalid';
+  end if;
+  perform public.fin_settle_entry(p_entry, f.paid_on,
+    (select s.bank_account_id from public.fin_proof_settings s where s.organization_id = f.organization_id));
+  update public.fin_payment_proofs set status = 'approved', entry_id = p_entry, resolved_by = auth.uid(), resolved_at = now() where id = f.id;
+end
+$$;
+
+create or replace function public.fin_dismiss_proof(p_proof uuid)
+returns void
+language plpgsql
+security definer
+set search_path to ''
+as $$
+declare f public.fin_payment_proofs%rowtype;
+begin
+  select * into f from public.fin_payment_proofs where id = p_proof for update;
+  if f.id is null or auth.uid() is null or not public.has_permission(f.organization_id, 'financeiro.edit') then raise exception 'not_authorized'; end if;
+  if f.status not in ('doubt', 'no_entry') then raise exception 'fin_proof_not_pending'; end if;
+  update public.fin_payment_proofs set status = 'dismissed', resolved_by = auth.uid(), resolved_at = now() where id = f.id;
+end
+$$;
+
+revoke all on function public.fin_approve_proof(uuid, uuid) from public, anon;
+grant execute on function public.fin_approve_proof(uuid, uuid) to authenticated;
+revoke all on function public.fin_dismiss_proof(uuid) from public, anon;
+grant execute on function public.fin_dismiss_proof(uuid) to authenticated;

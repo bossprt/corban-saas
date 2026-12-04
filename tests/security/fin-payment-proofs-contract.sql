@@ -497,11 +497,83 @@ select pg_temp.chk('the app cannot call the private rule or settlement',
    where p.pronamespace = 'private'::regnamespace and (p.proname like 'fin\_proof%' or p.proname = 'fin_settle_by_proof')));
 
 ---------------------------------------------------------------------------------------------------------------------
+-- Task 3: a signed-in person approves or dismisses what was left in doubt.
+---------------------------------------------------------------------------------------------------------------------
+select pg_temp.settings('live');  -- keeps the backdated start
+create function pg_temp.proof(p_msg text) returns uuid language sql security definer as $$
+  select id from public.fin_payment_proofs where organization_id = (select org from ids) and message_id = p_msg
+$$;
+grant execute on function pg_temp.proof(text) to authenticated;
+create function pg_temp.approve(p_msg text, p_entry uuid) returns text language sql as $$
+  select pg_temp.err(format('select public.fin_approve_proof(%L, %L)', pg_temp.proof(p_msg), p_entry))
+$$;
+create function pg_temp.dismiss(p_msg text) returns text language sql as $$
+  select pg_temp.err(format('select public.fin_dismiss_proof(%L)', pg_temp.proof(p_msg)))
+$$;
+grant execute on function pg_temp.approve(text, uuid), pg_temp.dismiss(text) to authenticated;
+
+select pg_temp.bill('returned_bill', 'Limpeza Exemplo', 31.00, 0);
+select pg_temp.act_as((select admin_b from ids));
+set local role authenticated;
+select public.fin_setup((select org_b from ids));
+insert into made select 'water_b', public.fin_create_entry((select org_b from ids), 'out', 'Conta da B',
+  (select id from public.fin_chart_accounts where organization_id = (select org_b from ids) and code = '4.3'),
+  null, 'Agua Exemplo', null, 80.00, current_date, null, 1, null, null);
+select pg_temp.chk('manager of another company cannot approve or dismiss',
+  pg_temp.approve('w1', pg_temp.id('water')) = 'not_authorized' and pg_temp.dismiss('w1') = 'not_authorized');
+reset role;
+
+select pg_temp.act_as((select v1 from ids));
+set local role authenticated;
+select pg_temp.chk('seller cannot approve or dismiss',
+  pg_temp.approve('w1', pg_temp.id('water')) = 'not_authorized' and pg_temp.dismiss('w1') = 'not_authorized');
+reset role;
+
+select pg_temp.act_as((select fin_user from ids));
+set local role authenticated;
+select pg_temp.chk('a receipt that does not exist: not_authorized',
+  pg_temp.err(format('select public.fin_approve_proof(%L, %L)', gen_random_uuid(), pg_temp.id('water'))) = 'not_authorized');
+select pg_temp.chk('approval refuses a bill of another company',
+  pg_temp.approve('w1', pg_temp.id('water_b')) = 'fin_entry_invalid');
+select pg_temp.chk('approval refuses a bill of another value', pg_temp.approve('ins2', pg_temp.id('ins')) = 'fin_entry_invalid');
+select pg_temp.chk('approval refuses payout account, automatic and receivable entries',
+  pg_temp.approve('m1', pg_temp.id('mix_payout_account')) = 'fin_entry_invalid'
+  and pg_temp.approve('m1', pg_temp.id('mix_automatic')) = 'fin_entry_invalid'
+  and pg_temp.approve('m1', pg_temp.id('mix_receivable')) = 'fin_entry_invalid');
+select pg_temp.chk('a person approves a doubt', pg_temp.approve('w1', pg_temp.id('water')) = 'ok');
+select pg_temp.chk('the bill is settled on the Pix date in the configured bank, by that person',
+  (select status = 'settled' and settled_on = pg_temp.today() and bank_account_id = pg_temp.id('bank') from public.fin_entries where id = pg_temp.id('water'))
+  and (select actor_user_id = (select fin_user from ids) and detail->>'auto' is null from public.fin_entry_events where entry_id = pg_temp.id('water') and kind = 'settled'));
+select pg_temp.chk('the receipt is approved, pointing at the bill and at who did it',
+  (select status = 'approved' and entry_id = pg_temp.id('water') and resolved_by = (select fin_user from ids) and resolved_at is not null
+   from public.fin_payment_proofs where message_id = 'w1'));
+select pg_temp.chk('the same receipt cannot be approved twice, nor dismissed after',
+  pg_temp.approve('w1', pg_temp.id('water')) = 'fin_proof_not_pending' and pg_temp.dismiss('w1') = 'fin_proof_not_pending');
+select public.fin_settle_entry(pg_temp.id('rent_late'), current_date, pg_temp.id('bank'));
+select pg_temp.chk('approval after the bill was settled by hand: fin_entry_not_open',
+  pg_temp.approve('rent1', pg_temp.id('rent_late')) = 'fin_entry_not_open');
+select pg_temp.chk('the person picks which of the two bills', pg_temp.approve('rent1', pg_temp.id('rent_next')) = 'ok');
+select pg_temp.chk('money that came back cannot be settled from the list',
+  pg_temp.approve('d1', pg_temp.id('returned_bill')) = 'fin_proof_not_pending'
+  and pg_temp.approve('t1', pg_temp.id('after')) = 'fin_proof_not_pending'
+  and pg_temp.approve('b2', pg_temp.id('back')) = 'fin_proof_not_pending'
+  and pg_temp.dismiss('b2') = 'fin_proof_not_pending');
+select pg_temp.chk('a doubt, no entry or money back can be dismissed', pg_temp.dismiss('n1') = 'ok' and pg_temp.dismiss('t1') = 'ok');
+-- a separate statement: a query does not see what a function of the same query wrote
+select pg_temp.chk('the dismissed receipt stays recorded, with who and when',
+  (select status = 'dismissed' and resolved_by = (select fin_user from ids) and resolved_at is not null from public.fin_payment_proofs where message_id = 'n1'));
+select pg_temp.chk('a dismissed receipt cannot be approved', pg_temp.approve('n1', pg_temp.id('good')) = 'fin_proof_not_pending');
+reset role;
+select pg_temp.chk('anon cannot approve or dismiss',
+  not has_function_privilege('anon', 'public.fin_approve_proof(uuid,uuid)', 'execute')
+  and not has_function_privilege('anon', 'public.fin_dismiss_proof(uuid)', 'execute'));
+
+---------------------------------------------------------------------------------------------------------------------
 -- End
 ---------------------------------------------------------------------------------------------------------------------
 select check_name, ok from results order by ok, check_name;
 do $$ begin
-  if exists (select 1 from results where ok is not true) or (select count(*) from results) <> 72 then raise exception 'payment proofs contract failed'; end if;
+  if exists (select 1 from results where ok is not true) or (select count(*) from results) <> 89 then raise exception 'payment proofs contract failed'; end if;
 end $$;
 select 'payment proofs contract passed' as result;
 
