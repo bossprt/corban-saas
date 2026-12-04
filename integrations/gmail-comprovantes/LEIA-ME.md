@@ -6,7 +6,8 @@ Três vezes por dia, olha os e-mails de **Pix enviado** do C6 no marcador **Comp
 Só manda para o Corban os Pix feitos para **recebedores cadastrados**. Os outros não saem do seu Gmail.
 De uma pessoa vai só o nome: CPF, chave Pix, agência e conta nunca são enviados.
 Quem decide se dá baixa é o Corban, não este programa.
-O e-mail de **Pix recebido** chega com o mesmo assunto: o programa deixa de lado, sem aviso.
+O e-mail de **Pix recebido** chega com o mesmo assunto: o programa deixa de lado, sem aviso. A exceção é dinheiro vindo
+de um **recebedor cadastrado**: aí ele avisa, porque pode ser um pagamento voltando.
 
 Ele **só lê** o Gmail: não envia, não apaga e não muda nada. Mesmo assim, o Google vai pedir permissão para
 "ler, escrever, enviar e excluir e-mails", porque não oferece uma permissão só de leitura para este tipo de programa.
@@ -61,6 +62,7 @@ O programa para de propósito e o Google avisa você. A mensagem diz o motivo:
 | chave recusada | criar outra chave e trocar `CORBAN_KEY` |
 | mensalidade em atraso | regularizar a mensalidade |
 | falta configurar | conferir a conta bancária em Recebedores do Pix |
+| entrou Pix de recebedor cadastrado | abrir o e-mail; se for devolução e a conta estiver paga no Corban, nos três pontinhos (⋯) da conta usar **Desfazer baixa** |
 | texto que o programa não conhece | abrir o e-mail daquele dia e hora; dar a baixa à mão se for o caso; mostrar o texto a quem cuida do sistema |
 | remetente ou assunto diferente | abrir o e-mail daquele dia e hora: pode ser Pix **devolvido**; mostrar a quem cuida do sistema |
 | nenhum e-mail do C6 nos últimos 7 dias | se você fez Pix, conferir o filtro do Gmail e o marcador **Comprovantes** |

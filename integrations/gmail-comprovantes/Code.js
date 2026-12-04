@@ -36,13 +36,18 @@ function rodar() {
 
   const enviar = []
   const problemas = []
+  const voltas = []
   const quando = {}
   const doBanco = mensagensDoBanco_(JANELA_DIAS)
   for (const message of doBanco) {
     const id = message.getId()
     quando[id] = Utilities.formatDate(message.getDate(), FUSO, 'dd/MM HH:mm')
     const lido = lerMensagem_(message)
-    if (lido.recebido) continue
+    if (lido.recebido) {
+      // Money coming in from someone the company pays may be that payment coming back.
+      if (isRegistered(lido.recebido, recebedores, sha256Hex_)) voltas.push(id)
+      continue
+    }
     if (lido.motivo) {
       problemas.push({ id, motivo: lido.motivo })
       continue
@@ -69,7 +74,7 @@ function rodar() {
   console.log(enviar.length + ' comprovante(s) de recebedor cadastrado enviado(s). Modo: ' + (cadastro.mode === 'live' ? 'Valendo' : 'Ensaio') + '.')
   // A week with nothing from the bank usually means the filter, the sender or the subject changed.
   const calado = !doBanco.some(m => m.getDate().getTime() >= Date.now() - SILENCIO_DIAS * UM_DIA)
-  avisarProblemas_(props, problemas, quando, calado)
+  avisarProblemas_(props, problemas, voltas, quando, calado)
 }
 
 // Sends nothing. Lists who was paid in the last 60 days, so that the receivers can be registered, and the beginning of
@@ -175,7 +180,8 @@ function lerMensagem_(message) {
   const texto = message.getPlainBody()
   const proof = parseProof(texto)
   if (proof) return { proof }
-  return isReceived(texto) ? { recebido: true } : { motivo: 'texto que o programa não conhece' }
+  const recebido = parseReceived(texto)
+  return recebido ? { recebido } : { motivo: 'texto que o programa não conhece' }
 }
 
 function sha256Hex_(texto) {
@@ -192,8 +198,14 @@ function esquecerAntigos_(props) {
 }
 
 // Failing the run is what makes Google e-mail the owner. Each message is warned about only once, a silence once a week.
-function avisarProblemas_(props, problemas, quando, calado) {
+function avisarProblemas_(props, problemas, voltas, quando, calado) {
   const avisos = []
+  const entradas = voltas.filter(id => !props.getProperty('erro:' + id))
+  if (entradas.length) {
+    for (const id of entradas) props.setProperty('erro:' + id, String(Date.now()))
+    avisos.push('Entrou Pix de recebedor cadastrado: pode ser devolução. Abra o(s) e-mail(s) de ' +
+      entradas.slice(0, 5).map(id => quando[id]).join('; ') + (entradas.length > 5 ? ' e outros' : '') + ' e confira se a conta continua paga.')
+  }
   const novos = problemas.filter(p => !props.getProperty('erro:' + p.id))
   if (novos.length) {
     for (const p of novos) props.setProperty('erro:' + p.id, String(Date.now()))

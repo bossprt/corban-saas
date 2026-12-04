@@ -165,7 +165,15 @@ test('an e-mail it cannot read: the others are sent, it warns once, the next run
   assert.equal(w.posted().length, 1)
 })
 
-const got = value => `Sua empresa recebeu um Pix no valor de R$ ${value}, de EMPRESA EXEMPLO, CNPJ 12.345.678/0001-90, em 03/12/2026.`
+const got = (value, name = 'CLIENTE QUALQUER') => `Sua empresa recebeu um Pix no valor de R$ ${value}, de ${name}, CNPJ 98.765.432/0001-10, em 03/12/2026.`
+
+test('money coming in from a registered receiver is warned once: it may be a return', () => {
+  const w = program([mail(got('9,00', 'Empresa Exemplo')), mail(sent('1,00', 'Empresa Exemplo'))])
+  assert.throws(() => w.run('rodar'), e => /recebedor cadastrado/.test(e.message) && /devolução/.test(e.message) && !/dê a baixa/.test(e.message))
+  assert.equal(w.posted().length, 1)
+  assert.doesNotMatch(JSON.stringify(w.calls), /9\.00/)
+  w.run('rodar')
+})
 
 test('a Pix received is set aside without a warning, unless the bank did not sign it', () => {
   const w = program([mail(got('9,00')), mail(sent('1,00', 'Empresa Exemplo'))])

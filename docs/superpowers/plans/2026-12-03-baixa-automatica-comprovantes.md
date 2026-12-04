@@ -42,7 +42,7 @@ Phase 3 (built and reviewed):
 - The reader only takes the sentence when no value and no word of another operation comes before it (a payer's Pix message must not become a payment). Check against real sent and received samples before "Valendo".
 - The program also warns about bank e-mails with another sender or subject, and about 7 days without any bank e-mail.
 - Tests run with `node --test "integrations/gmail-comprovantes/test/*.test.js"` (also part of `npm run test:unit`).
-- 04/12, after real samples: Pix received comes with the same sender and subject as Pix sent; `isReceived` sets it aside silently (never when the text mentions a return). The sent sentence and the bank signature match what the reader expects. No returned sample yet.
+- 04/12, after real samples: Pix received comes with the same sender and subject as Pix sent; `parseReceived` (replaces `isReceived`) sets it aside silently (never when the text mentions a return or the sender cannot be read), except when the money comes from a registered receiver: then the owner is warned once, as it may be a return. Nothing about it goes to the server. The sent sentence and the bank signature match what the reader expects. No returned sample yet.
 
 ## Global Constraints
 

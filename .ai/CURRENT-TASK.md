@@ -142,7 +142,7 @@
 ## Baixa automática por comprovante de Pix (03/12/2026, em andamento)
 - Branch `claude/elastic-kilby-13b46f` (local, sem PR, **nada em produção**). Plano: `docs/superpowers/plans/2026-12-03-baixa-automatica-comprovantes.md`.
 - Fases 1 (regra no banco), 2 (entrada, telas, aviso no Telegram) e 3 (programa do Gmail, `integrations/gmail-comprovantes/`) feitas e testadas localmente. Próxima: fase 4 (publicar e ligar o ensaio), cada passo com o "pode" do dono.
-- 04/12: textos reais de Pix enviado e recebido conferidos (com autorização do dono, só leitura); o recebido é deixado de lado. Antes de ligar de verdade ("Valendo"): amostra de Pix **devolvido** (se vier com a mesma frase do recebido e sem falar em devolução, passaria sem aviso) e conferir no ensaio a leitura feita pelo Google.
+- 04/12: textos reais de Pix enviado e recebido conferidos (com autorização do dono, só leitura); o recebido é deixado de lado. Antes de ligar de verdade ("Valendo"): amostra de Pix **devolvido** (se vier com a mesma frase do recebido e sem falar em devolução, só é avisada quando o remetente é um recebedor cadastrado — proteção aprovada em 04/12) e conferir no ensaio a leitura feita pelo Google.
 
 ## Validado com o dono
 - 06/10: contrato real do início ao fim; 2 contas bancárias no Financeiro; pagamento em lote de 9 vendedores (R$ 1.610,10) por QR Code PIX; contrato 131259 concluído.

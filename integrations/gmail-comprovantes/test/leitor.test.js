@@ -4,7 +4,7 @@ const assert = require('node:assert/strict')
 const { createHash } = require('node:crypto')
 const { readFileSync } = require('node:fs')
 const { join } = require('node:path')
-const { normName, parseProof, isReceived, isAuthenticC6, isRegistered } = require('../Leitor.js')
+const { normName, parseProof, parseReceived, isAuthenticC6, isRegistered } = require('../Leitor.js')
 
 const sha = s => createHash('sha256').update(s, 'utf8').digest('hex')
 const body = 'Pix enviado no valor de R$ 1.234,56, para EMPRESA EXEMPLO & CIA, LTDA, CNPJ 12.345.678/0001-90, em 03/12/2026.'
@@ -65,8 +65,11 @@ test('a sentence written inside another e-mail is not read', () => {
 // The bank sends the Pix received with the same sender and subject: it is set aside, and nothing else is.
 test("the bank's e-mail about a Pix received is recognised, and only that one", () => {
   const received = 'Sua empresa recebeu um Pix no valor de R$ 1.234,56, de EMPRESA EXEMPLO & CIA, LTDA, CNPJ 12.345.678/0001-90, em 03/12/2026.'
-  assert.equal(isReceived(`C6 Bank\n\nOlá,\n\n${received}\n\nAté mais,\n*Time C6 Empresas*\n\nCentral de Relacionamento 7h às 20h`), true)
-  assert.equal(isReceived(`${received} Mensagem: ${body}`), true)
+  const from = { payee: 'EMPRESA EXEMPLO & CIA, LTDA', cnpj: '12345678000190' }
+  assert.deepEqual(parseReceived(`C6 Bank\n\nOlá,\n\n${received}\n\nAté mais,\n*Time C6 Empresas*\n\nCentral de Relacionamento 7h às 20h`), from)
+  assert.deepEqual(parseReceived(`${received} Mensagem: ${body}`), from)
+  // From a person: only the name, never the CPF.
+  assert.deepEqual(parseReceived('Sua empresa recebeu um Pix no valor de R$ 5,00, de Fulano de Tal 12345678901, CPF ***.456.789-**, em 03/12/2026.'), { payee: 'Fulano de Tal', cnpj: null })
   assert.equal(parseProof(received), null)
   const no = [
     body,
@@ -76,9 +79,11 @@ test("the bank's e-mail about a Pix received is recognised, and only that one", 
     `${received} Valor estornado`,
     'Pix recebido no valor de R$ 7,00, de Beltrano.',
     'Sua empresa recebeu um Pix.',
+    // Who sent it cannot be read: not set aside, so the owner is warned.
+    'Sua empresa recebeu um Pix no valor de R$ 5,00.',
     '',
   ]
-  for (const text of no) assert.equal(isReceived(text), false, text)
+  for (const text of no) assert.equal(parseReceived(text), null, text)
 })
 
 // The owner installs by copy and paste: an invisible character lost on the way would change the rules.

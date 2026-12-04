@@ -36,17 +36,26 @@ function parseProof(body) {
   const payee = cleanName(name)
   if (!/[1-9]/.test(amount) || date.getUTCDate() !== Number(day) || date.getUTCMonth() !== Number(month) - 1) return null
   if (payee.length > 120 || normName(payee).length < 2) return null
-  // Only a full CNPJ is kept; a CPF (masked or not) is dropped here and never leaves.
-  const digits = document.replace(/[./ -]/g, '')
-  return { kind: 'sent', amount, payee, cnpj: /^\d{14}$/.test(digits) ? digits : null, paid_on: `${year}-${month}-${day}` }
+  return { kind: 'sent', amount, payee, cnpj: onlyCnpj(document), paid_on: `${year}-${month}-${day}` }
 }
 
-// The bank's e-mail about a Pix received has the same sender and subject, so it is set aside. Only when its first value is
-// the one of that sentence, and never when it speaks of a return: that one must reach the owner.
-function isReceived(body) {
+// The bank's e-mail about a Pix received has the same sender and subject. Gives who sent it, so that the program can set
+// it aside. Only when its first value is the one of that sentence, and never when it speaks of a return or the sender
+// cannot be read: those must reach the owner.
+function parseReceived(body) {
   const text = oneLine(body)
   const value = text.indexOf('R$')
-  return value >= 0 && text.slice(0, value).endsWith('Sua empresa recebeu um Pix no valor de ') && !/devol|estorn/i.test(text)
+  if (value < 0 || !text.slice(0, value).endsWith('Sua empresa recebeu um Pix no valor de ') || /devol|estorn/i.test(text)) return null
+  const found = /^R\$ ?[\d.]+,\d{2}, de (.{1,200}?), (?:CNPJ|CPF)(?:\/(?:CNPJ|CPF))?:? ?([0-9Xx*•./ -]{6,20}?), em \d{2}\/\d{2}\/\d{4}(?!\d)/.exec(text.slice(value))
+  if (!found) return null
+  const payee = cleanName(found[1])
+  return normName(payee).length < 2 ? null : { payee, cnpj: onlyCnpj(found[2]) }
+}
+
+// Only a full CNPJ is kept; a CPF (masked or not) is dropped here and never leaves.
+function onlyCnpj(document) {
+  const digits = document.replace(/[./ -]/g, '')
+  return /^\d{14}$/.test(digits) ? digits : null
 }
 
 // True when Google itself checked the bank's signature. Only the first "Authentication-Results" written by Google counts:
@@ -69,4 +78,4 @@ function isRegistered(proof, fingerprints, sha256Hex) {
   return fingerprints.has(sha256Hex(`name:${normName(proof.payee)}`)) || (!!proof.cnpj && fingerprints.has(sha256Hex(`cnpj:${proof.cnpj}`)))
 }
 
-if (typeof module !== 'undefined') module.exports = { cleanName, normName, parseProof, isReceived, isAuthenticC6, isRegistered }
+if (typeof module !== 'undefined') module.exports = { cleanName, normName, parseProof, parseReceived, isAuthenticC6, isRegistered }
