@@ -1,4 +1,4 @@
--- Contract test for 20261204150000_valor_portal_v1: the login table, the secret, the links and the functions are closed
+-- Contract test for 20261204145548_valor_portal_v1: the login table, the secret, the links and the functions are closed
 -- to tenants; the password is stored only in Vault (encrypted); a company never reaches another company's login; saving
 -- again replaces the secret and clears the last test; a link points only to a table of the same company.
 -- Fictitious credentials. One transaction, rolled back.
