@@ -144,11 +144,364 @@ select pg_temp.chk('anon has nothing',
   and not has_function_privilege('anon', 'public.fin_save_proof_settings(uuid,uuid,text,text)', 'execute'));
 
 ---------------------------------------------------------------------------------------------------------------------
+-- Task 2: the rule, the automatic settlement and the two entrances of the key.
+---------------------------------------------------------------------------------------------------------------------
+insert into public.api_keys (organization_id, name, prefix, key_hash, scopes, created_by, rate_limit_per_minute)
+select o, n, left(k, 16), encode(extensions.digest(k, 'sha256'), 'hex'), array[s], u, rl
+from ids, lateral (values
+  (ids.org,   'robo',     'ck_live_proofs_a_key_00000000000000', 'proofs.write', ids.admin_user, 600),
+  (ids.org,   'leads',    'ck_live_leads_a_key_000000000000000', 'leads.write',  ids.admin_user, 600),
+  (ids.org,   'revogada', 'ck_live_revoked_a_key_0000000000000', 'proofs.write', ids.admin_user, 600),
+  (ids.org,   'limite',   'ck_live_limited_a_key_0000000000000', 'proofs.write', ids.admin_user, 1),
+  (ids.org_b, 'robo b',   'ck_live_proofs_b_key_00000000000000', 'proofs.write', ids.admin_b,    600)
+) x(o, n, k, s, u, rl);
+update public.api_keys set revoked_at = now() where name = 'revogada' and organization_id = (select org from ids);
+
+create temp table calls (label text, r jsonb);
+create function pg_temp.key_a() returns text language sql as $$ select 'ck_live_proofs_a_key_00000000000000' $$;
+create function pg_temp.key_b() returns text language sql as $$ select 'ck_live_proofs_b_key_00000000000000' $$;
+create function pg_temp.today() returns date language sql as $$ select (now() at time zone 'America/Sao_Paulo')::date $$;
+grant execute on function pg_temp.today() to authenticated;
+create function pg_temp.p(p_msg text, p_payee text, p_amount text, p_day int default 0, p_cnpj text default null,
+                          p_kind text default 'sent', p_seen boolean default false) returns jsonb language sql as $$
+  select jsonb_build_object('message_id', p_msg, 'kind', p_kind, 'payee_name', p_payee, 'cnpj', p_cnpj, 'amount', p_amount,
+    'paid_on', pg_temp.today() + p_day, 'received_at', now(), 'seen', p_seen)
+$$;
+-- Calls as the server does: service_role, nobody signed in.
+create function pg_temp.raw(p_label text, p_key text, p_payload jsonb) returns void language plpgsql as $$
+declare v jsonb;
+begin
+  perform set_config('request.jwt.claims', '', true);
+  perform set_config('role', 'service_role', true);
+  v := public.api_ingest_payment_proofs(p_key, p_payload);
+  perform set_config('role', 'none', true);
+  insert into calls values (p_label, v);
+end $$;
+create function pg_temp.send(p_label text, variadic p_proofs jsonb[]) returns void language sql as $$
+  select pg_temp.raw(p_label, pg_temp.key_a(), jsonb_build_object('proofs', to_jsonb(p_proofs)))
+$$;
+create function pg_temp.fingerprints(p_label text, p_key text) returns void language plpgsql as $$
+declare v jsonb;
+begin
+  perform set_config('request.jwt.claims', '', true);
+  perform set_config('role', 'service_role', true);
+  v := public.api_payee_fingerprints(p_key);
+  perform set_config('role', 'none', true);
+  insert into calls values (p_label, v);
+end $$;
+create function pg_temp.r(p_label text) returns jsonb language sql as $$ select r from calls where label = p_label $$;
+create function pg_temp.st(p_label text, p_msg text) returns text language sql as $$
+  select x->>'status' from jsonb_array_elements(pg_temp.r(p_label)->'results') x where x->>'message_id' = p_msg limit 1
+$$;
+-- The notice lines of a call about one receiver, as "outcome/reason,...".
+create function pg_temp.note(p_label text, p_payee text) returns text language sql as $$
+  select coalesce(string_agg((x->>'outcome') || coalesce('/' || (x->>'reason'), ''), ',' order by x->>'outcome', x->>'reason'), '')
+  from jsonb_array_elements(pg_temp.r(p_label)->'notice'->'items') x where x->>'payee' = p_payee
+$$;
+-- The stored receipt, as "status/reason".
+create function pg_temp.stored(p_msg text) returns text language sql as $$
+  select status || coalesce('/' || reason, '') from public.fin_payment_proofs
+  where organization_id = (select org from ids) and message_id = p_msg
+$$;
+create function pg_temp.is_open(p_label text) returns boolean language sql as $$
+  select status = 'open' and settled_on is null from public.fin_entries where id = pg_temp.id(p_label)
+$$;
+create function pg_temp.acc(p_code text) returns uuid language sql as $$
+  select id from public.fin_chart_accounts where organization_id = (select org from ids) and code = p_code
+$$;
+grant execute on function pg_temp.acc(text) to authenticated;
+-- A payable typed by the administrator, due in p_due days from today.
+create function pg_temp.bill(p_label text, p_supplier text, p_amount numeric, p_due int, p_account uuid default null, p_direction text default 'out')
+returns void language plpgsql as $$
+declare v uuid;
+begin
+  perform pg_temp.act_as((select admin_user from ids));
+  perform set_config('role', 'authenticated', true);
+  v := public.fin_create_entry((select org from ids), p_direction, 'Conta ' || p_label,
+         coalesce(p_account, pg_temp.acc('4.3')), null, p_supplier, null, p_amount, pg_temp.today() + p_due, null, 1, null, null);
+  perform set_config('role', 'none', true);
+  insert into made values (p_label, v);
+end $$;
+create function pg_temp.link(p_label text, p_payee text, p_counterpart text, p_cnpj text default null) returns void language plpgsql as $$
+declare v uuid;
+begin
+  perform pg_temp.act_as((select admin_user from ids));
+  perform set_config('role', 'authenticated', true);
+  v := public.fin_save_payee_link((select org from ids), null, p_payee, p_cnpj, p_counterpart, true);
+  perform set_config('role', 'none', true);
+  insert into made values (p_label, v);
+end $$;
+create function pg_temp.settings(p_mode text) returns void language plpgsql as $$
+begin
+  perform pg_temp.act_as((select admin_user from ids));
+  perform set_config('role', 'authenticated', true);
+  perform public.fin_save_proof_settings((select org from ids), pg_temp.id('bank'), p_mode, '-1001234567');
+  perform set_config('role', 'none', true);
+end $$;
+
+select pg_temp.link('l_energy', 'Energia Exemplo SA', 'Energia Exemplo', '11111111000111');
+select pg_temp.bill('energy', 'Energia Exemplo', 100.00, -1);
+
+-- Rehearsal: says what it would do, writes nothing.
+select pg_temp.send('reh', pg_temp.p('r1', 'Energia Exemplo SA', '100.00'));
+select pg_temp.chk('rehearsal: a matching bill is reported as would settle',
+  pg_temp.r('reh')->>'mode' = 'rehearsal' and pg_temp.st('reh', 'r1') = 'received' and pg_temp.note('reh', 'Energia Exemplo SA') = 'settle');
+select pg_temp.chk('rehearsal: the bill stays open and nothing is stored',
+  pg_temp.is_open('energy') and not exists (select 1 from public.fin_payment_proofs)
+  and not exists (select 1 from public.fin_entry_events where entry_id = pg_temp.id('energy') and kind = 'settled'));
+select pg_temp.chk('the notice carries the chat of the company', pg_temp.r('reh')->'notice'->>'chat_id' = '-1001234567');
+select pg_temp.send('reh_seen', pg_temp.p('r1', 'Energia Exemplo SA', '100.00', p_seen => true));
+select pg_temp.chk('rehearsal: a receipt already reported is not announced again', pg_temp.note('reh_seen', 'Energia Exemplo SA') = '');
+select pg_temp.send('reh_two', pg_temp.p('r2', 'Energia Exemplo SA', '100.00'), pg_temp.p('r3', 'Energia Exemplo SA', '100.00', -1));
+select pg_temp.chk('rehearsal: two Pix of different days never both settle one bill',
+  (select count(*) from jsonb_array_elements(pg_temp.r('reh_two')->'notice'->'items') x where x->>'outcome' = 'settle') = 1);
+
+select pg_temp.settings('live');
+update public.fin_proof_settings set start_on = pg_temp.today() - 30 where organization_id = (select org from ids);
+
+-- Exactly one bill: settled.
+select pg_temp.send('a1', pg_temp.p('a1', 'Energia Exemplo SA', '100.00'));
+select pg_temp.chk('live: the exact bill is settled on the Pix date in the configured bank',
+  (select status = 'settled' and settled_on = pg_temp.today() and bank_account_id = pg_temp.id('bank') and amount = 100.00 and interest = 0 and discount = 0
+   from public.fin_entries where id = pg_temp.id('energy')));
+select pg_temp.chk('live: the history says it was automatic, with receipt, receiver and e-mail time, and no person',
+  (select actor_user_id is null and (detail->>'auto')::boolean and detail->>'payee' = 'Energia Exemplo SA' and detail->>'email_at' is not null
+          and (detail->>'proof')::uuid = (select id from public.fin_payment_proofs where message_id = 'a1') and (detail->>'paid')::numeric = 100.00
+   from public.fin_entry_events where entry_id = pg_temp.id('energy') and kind = 'settled'));
+select pg_temp.chk('live: the receipt is stored as settled, pointing at the bill',
+  pg_temp.stored('a1') = 'settled' and (select entry_id = pg_temp.id('energy') from public.fin_payment_proofs where message_id = 'a1')
+  and pg_temp.note('a1', 'Energia Exemplo SA') = 'settle');
+select pg_temp.send('a1_again', pg_temp.p('a1', 'Energia Exemplo SA', '100.00'));
+select pg_temp.chk('live: the same e-mail again is a duplicate, one settlement only, no new notice',
+  pg_temp.st('a1_again', 'a1') = 'duplicate' and pg_temp.note('a1_again', 'Energia Exemplo SA') = ''
+  and (select count(*) = 1 from public.fin_entry_events where entry_id = pg_temp.id('energy') and kind = 'settled'));
+
+-- Two equal Pix.
+select pg_temp.link('l_water', 'Agua Exemplo', 'Agua Exemplo');
+select pg_temp.bill('water', 'Agua Exemplo', 80.00, 0);
+select pg_temp.send('w', pg_temp.p('w1', 'Agua Exemplo', '80.00'), pg_temp.p('w2', 'Agua Exemplo', '80.00'));
+select pg_temp.chk('two equal Pix in one batch: both in doubt, the bill stays open',
+  pg_temp.stored('w1') = 'doubt/duplicate_pix' and pg_temp.stored('w2') = 'doubt/duplicate_pix' and pg_temp.is_open('water'));
+select pg_temp.link('l_gas', 'Gas Exemplo', 'Gas Exemplo');
+select pg_temp.bill('gas1', 'Gas Exemplo', 60.00, 0);
+select pg_temp.send('g1', pg_temp.p('g1', 'Gas Exemplo', '60.00'));
+select pg_temp.bill('gas2', 'Gas Exemplo', 60.00, 5);
+select pg_temp.send('g2', pg_temp.p('g2', 'Gas Exemplo', '60.00'));
+select pg_temp.chk('a second equal Pix in a later call is in doubt',
+  pg_temp.stored('g1') = 'settled' and pg_temp.stored('g2') = 'doubt/duplicate_pix' and pg_temp.is_open('gas2'));
+
+-- Window and values.
+select pg_temp.link('l_rent', 'Aluguel Exemplo', 'Aluguel Exemplo');
+select pg_temp.bill('rent_late', 'Aluguel Exemplo', 900.00, -20);
+select pg_temp.bill('rent_next', 'Aluguel Exemplo', 900.00, 5);
+select pg_temp.send('rent', pg_temp.p('rent1', 'Aluguel Exemplo', '900.00'));
+select pg_temp.chk('a late installment and the next one with the same value: doubt, both open',
+  pg_temp.stored('rent1') = 'doubt/multiple' and pg_temp.is_open('rent_late') and pg_temp.is_open('rent_next'));
+select pg_temp.link('l_ins', 'Seguro Exemplo', 'Seguro Exemplo');
+select pg_temp.bill('ins', 'Seguro Exemplo', 45.00, 11);
+select pg_temp.link('l_alarm', 'Alarme Exemplo', 'Alarme Exemplo');
+select pg_temp.bill('alarm', 'Alarme Exemplo', 45.01, 10);
+select pg_temp.send('window', pg_temp.p('ins1', 'Seguro Exemplo', '45.00'), pg_temp.p('alarm1', 'Alarme Exemplo', '45.01'));
+select pg_temp.chk('a bill due 11 days after the Pix: doubt, open',
+  pg_temp.stored('ins1') = 'doubt/due_later' and pg_temp.is_open('ins'));
+select pg_temp.chk('a bill due exactly 10 days after the Pix is settled',
+  pg_temp.stored('alarm1') = 'settled' and not pg_temp.is_open('alarm'));
+select pg_temp.send('diff', pg_temp.p('ins2', 'Seguro Exemplo', '45.01'));
+select pg_temp.chk('a different value is in doubt', pg_temp.stored('ins2') = 'doubt/amount_mismatch' and pg_temp.is_open('ins'));
+select pg_temp.link('l_empty', 'Limpeza Exemplo', 'Limpeza Exemplo');
+select pg_temp.send('none', pg_temp.p('n1', 'Limpeza Exemplo', '30.00'));
+select pg_temp.chk('no open bill: paid without an entry',
+  pg_temp.stored('n1') = 'no_entry' and pg_temp.note('none', 'Limpeza Exemplo') = 'no_entry');
+
+-- Who is the receiver.
+select pg_temp.send('unknown', pg_temp.p('u1', 'Pessoa Desconhecida', '100.00'));
+select pg_temp.chk('an unknown receiver is ignored and nothing is stored',
+  pg_temp.st('unknown', 'u1') = 'ignored' and pg_temp.stored('u1') is null and pg_temp.note('unknown', 'Pessoa Desconhecida') = '');
+select pg_temp.link('l_two_a', 'Joao Exemplo', 'Consultoria Exemplo');
+select pg_temp.link('l_two_b', 'Joao Exemplo', 'Motorista Exemplo');
+select pg_temp.bill('consult', 'Consultoria Exemplo', 200.00, 0);
+select pg_temp.send('two', pg_temp.p('j1', 'Joao Exemplo', '200.00'));
+select pg_temp.chk('a name linked to two suppliers is in doubt',
+  pg_temp.stored('j1') = 'doubt/ambiguous_payee' and pg_temp.is_open('consult'));
+select pg_temp.link('l_case', 'EMPRESA EXEMPLO LTDA', 'Empresa Exemplo Ltda.');
+select pg_temp.bill('case_ok', 'Empresa Exemplo Ltda.', 10.00, 0);
+select pg_temp.bill('case_other', 'Empresa Exemplo Filial', 11.00, 0);
+select pg_temp.send('case', pg_temp.p('c1', 'EMPRESA EXEMPLO LTDA', '10.00'), pg_temp.p('c2', 'EMPRESA EXEMPLO LTDA', '11.00'));
+select pg_temp.chk('the supplier typed with other case and punctuation is the same supplier',
+  pg_temp.stored('c1') = 'settled' and not pg_temp.is_open('case_ok'));
+select pg_temp.chk('a truly different supplier text is never settled', pg_temp.is_open('case_other'));
+select pg_temp.link('l_cnpj', 'Provedor Exemplo Ltda', 'Provedor Exemplo', '22222222000122');
+select pg_temp.bill('cnpj_bill', 'Provedor Exemplo', 99.90, 0);
+select pg_temp.send('cnpj', pg_temp.p('p1', 'PROVEDOR EXEMPLO TELECOM', '99.90', p_cnpj => '22222222000122'));
+select pg_temp.chk('the CNPJ finds the supplier even with another name',
+  pg_temp.stored('p1') = 'settled' and not pg_temp.is_open('cnpj_bill'));
+
+-- Only a payable typed by a person, outside the payout account.
+select pg_temp.link('l_mix', 'Fornecedor Misto', 'Fornecedor Misto');
+select pg_temp.bill('mix_payout_account', 'Fornecedor Misto', 70.00, 0,
+  (select id from public.fin_chart_accounts where organization_id = (select org from ids) and system_key = 'payout'));
+select pg_temp.bill('mix_receivable', 'Fornecedor Misto', 70.00, 0,
+  (select id from public.fin_chart_accounts where organization_id = (select org from ids) and kind = 'income' and not is_group order by code limit 1), 'in');
+with e as (
+  insert into public.fin_entries (organization_id, direction, description, account_id, counterpart, amount, due_on, competence_on, source, source_ref)
+  select org, 'out', 'Repasse teste', pg_temp.acc('4.3'), 'Fornecedor Misto', 70.00, pg_temp.today(), pg_temp.today(), 'payout', gen_random_uuid() from ids
+  returning id)
+insert into made select 'mix_automatic', id from e;
+select pg_temp.send('mix', pg_temp.p('m1', 'Fornecedor Misto', '70.00'));
+select pg_temp.chk('payout account, automatic and receivable entries are never settled',
+  pg_temp.stored('m1') = 'no_entry' and pg_temp.is_open('mix_payout_account') and pg_temp.is_open('mix_receivable') and pg_temp.is_open('mix_automatic'));
+
+-- Already settled by hand.
+select pg_temp.link('l_acct', 'Contador Exemplo', 'Contador Exemplo');
+select pg_temp.bill('acct_now', 'Contador Exemplo', 500.00, 0);
+select pg_temp.bill('acct_next', 'Contador Exemplo', 500.00, 8);
+select pg_temp.act_as((select admin_user from ids));
+set local role authenticated;
+select public.fin_settle_entry(pg_temp.id('acct_now'), pg_temp.today(), pg_temp.id('bank'));
+reset role;
+select pg_temp.send('acct', pg_temp.p('k1', 'Contador Exemplo', '500.00'));
+select pg_temp.chk('a bill already settled by hand that day: doubt, next month stays open',
+  pg_temp.stored('k1') = 'doubt/already_settled' and pg_temp.is_open('acct_next'));
+
+-- Money that came back.
+select pg_temp.link('l_back', 'Estorno Exemplo', 'Estorno Exemplo');
+select pg_temp.bill('back', 'Estorno Exemplo', 55.00, 0);
+select pg_temp.send('back', pg_temp.p('b1', 'Estorno Exemplo', '55.00'), pg_temp.p('b2', 'Estorno Exemplo', '55.00', p_kind => 'returned'));
+select pg_temp.chk('a Pix returned the same day, in the same batch: doubt, open',
+  pg_temp.stored('b1') = 'doubt/returned' and pg_temp.stored('b2') = 'returned' and pg_temp.is_open('back')
+  and pg_temp.note('back', 'Estorno Exemplo') = 'doubt/returned');
+select pg_temp.link('l_after', 'Retorno Exemplo', 'Retorno Exemplo');
+select pg_temp.bill('after', 'Retorno Exemplo', 65.00, 0);
+select pg_temp.send('after1', pg_temp.p('t1', 'Retorno Exemplo', '65.00'));
+select pg_temp.send('after2', pg_temp.p('t2', 'Retorno Exemplo', '65.00', p_kind => 'returned'));
+select pg_temp.chk('returned after the settlement: flagged, announced, and the bill is left settled',
+  pg_temp.stored('t1') = 'doubt/returned_after_settle' and not pg_temp.is_open('after')
+  and pg_temp.note('after2', 'Retorno Exemplo') = 'doubt/returned_after_settle');
+select pg_temp.send('pend1', pg_temp.p('d1', 'Limpeza Exemplo', '31.00'));
+select pg_temp.send('pend2', pg_temp.p('d2', 'Limpeza Exemplo', '31.00', p_kind => 'returned'));
+select pg_temp.chk('a pending receipt whose Pix came back is flagged as returned',
+  pg_temp.stored('d1') = 'doubt/returned' and pg_temp.note('pend2', 'Limpeza Exemplo') = 'doubt/returned');
+
+-- Undone on screen stays undone.
+select pg_temp.act_as((select admin_user from ids));
+set local role authenticated;
+select pg_temp.chk('an automatic settlement can be undone on screen',
+  pg_temp.err(format('select public.fin_undo_settlement(%L, %L)', pg_temp.id('energy'), 'conta errada')) = 'ok');
+reset role;
+select pg_temp.send('a1_after_undo', pg_temp.p('a1', 'Energia Exemplo SA', '100.00'));
+select pg_temp.chk('after the undo, the same e-mail does not settle again',
+  pg_temp.st('a1_after_undo', 'a1') = 'duplicate' and pg_temp.is_open('energy'));
+
+-- Dates.
+select pg_temp.send('old', pg_temp.p('o1', 'Energia Exemplo SA', '100.00', -31));
+select pg_temp.chk('live: a Pix before going live is ignored', pg_temp.st('old', 'o1') = 'ignored' and pg_temp.stored('o1') is null);
+select pg_temp.link('l_future', 'Futuro Exemplo', 'Futuro Exemplo');
+select pg_temp.bill('future', 'Futuro Exemplo', 12.00, 0);
+select pg_temp.send('future', pg_temp.p('f1', 'Futuro Exemplo', '12.00', 1));
+select pg_temp.chk('a Pix dated in the future is in doubt', pg_temp.stored('f1') = 'doubt/future_date' and pg_temp.is_open('future'));
+
+-- A CPF in a legal name never reaches the database.
+select pg_temp.link('l_mei2', 'Pintor Exemplo', 'Pintor Exemplo');
+select pg_temp.send('mei', pg_temp.p('x1', 'Pintor Exemplo 12345678901', '33.00'));
+select pg_temp.chk('a CPF in the receiver name is not stored',
+  (select payee_name = 'Pintor Exemplo' and payee_key = 'PINTOR EXEMPLO' from public.fin_payment_proofs where message_id = 'x1'));
+
+-- A settlement that cannot be done becomes a doubt; the request still answers.
+select pg_temp.link('l_off', 'Conta Desativada Exemplo', 'Conta Desativada Exemplo');
+select pg_temp.bill('off', 'Conta Desativada Exemplo', 14.00, 0, pg_temp.acc('4.9'));
+update public.fin_chart_accounts set is_active = false where id = pg_temp.acc('4.9');
+select pg_temp.send('off', pg_temp.p('z1', 'Conta Desativada Exemplo', '14.00'));
+select pg_temp.chk('a settlement that fails is a doubt, not an error',
+  pg_temp.st('off', 'z1') = 'received' and pg_temp.stored('z1') = 'doubt/settle_failed' and pg_temp.is_open('off')
+  and pg_temp.note('off', 'Conta Desativada Exemplo') = 'doubt/settle_failed');
+update public.fin_chart_accounts set is_active = true where id = pg_temp.acc('4.9');
+
+-- Bad items do not stop the good ones.
+select pg_temp.link('l_ok', 'Boa Exemplo', 'Boa Exemplo');
+select pg_temp.bill('good', 'Boa Exemplo', 10.00, 0);
+select pg_temp.send('bad',
+  pg_temp.p('e1', 'Boa Exemplo', '1.5e3'), pg_temp.p('e2', 'Boa Exemplo', '0'), pg_temp.p('e3', 'Boa Exemplo', '10.001'),
+  pg_temp.p('e4', 'Boa Exemplo', '10.00') || '{"amount": 10}', pg_temp.p('e5', 'Boa Exemplo', '10.00') || '{"paid_on": "2026-02-30"}',
+  pg_temp.p('e6', 'Boa Exemplo', '10.00', p_cnpj => '12345678901'), pg_temp.p('e7', 'Boa Exemplo', '10.00', p_kind => 'other'),
+  pg_temp.p('e8', '12345678901', '10.00'), pg_temp.p('ok1', 'Boa Exemplo', '10.00'));
+select pg_temp.chk('bad amount, date, CNPJ, kind or name: invalid',
+  (select count(*) = 8 from jsonb_array_elements(pg_temp.r('bad')->'results') x where x->>'status' = 'invalid'));
+select pg_temp.chk('the good item of the same call is processed', pg_temp.stored('ok1') = 'settled');
+select pg_temp.chk('the answer to the key carries only the e-mail id and the status',
+  (select bool_and(x - 'message_id' - 'status' = '{}'::jsonb) from calls c, jsonb_array_elements(c.r->'results') x)
+  and (select bool_and(c.r - 'mode' - 'results' - 'notice' - 'error' - 'fingerprints' = '{}'::jsonb) from calls c));
+
+-- Payload shape.
+select pg_temp.raw('no_list', pg_temp.key_a(), '{"proofs": "x"}');
+select pg_temp.raw('empty_list', pg_temp.key_a(), '{"proofs": []}');
+select pg_temp.raw('too_many', pg_temp.key_a(), jsonb_build_object('proofs', (select jsonb_agg(pg_temp.p('q' || i, 'Ninguem', '1.00')) from generate_series(1, 51) i)));
+select pg_temp.raw('not_object', pg_temp.key_a(), '[]');
+select pg_temp.chk('a payload that is not a list of 1 to 50 receipts is refused',
+  (select count(*) = 4 from calls where label in ('no_list', 'empty_list', 'too_many', 'not_object') and r->>'error' = 'invalid_payload'));
+
+-- The key.
+select pg_temp.raw('wrong_key', 'ck_live_nothing_00000000000000000000', jsonb_build_object('proofs', jsonb_build_array(pg_temp.p('y1', 'Boa Exemplo', '10.00'))));
+select pg_temp.raw('revoked', 'ck_live_revoked_a_key_0000000000000', jsonb_build_object('proofs', jsonb_build_array(pg_temp.p('y2', 'Boa Exemplo', '10.00'))));
+select pg_temp.raw('leads', 'ck_live_leads_a_key_000000000000000', jsonb_build_object('proofs', jsonb_build_array(pg_temp.p('y3', 'Boa Exemplo', '10.00'))));
+select pg_temp.fingerprints('fp_leads', 'ck_live_leads_a_key_000000000000000');
+select pg_temp.chk('revoked or unknown key: invalid_api_key',
+  pg_temp.r('wrong_key')->>'error' = 'invalid_api_key' and pg_temp.r('revoked')->>'error' = 'invalid_api_key');
+select pg_temp.chk('a leads key: insufficient_scope',
+  pg_temp.r('leads')->>'error' = 'insufficient_scope' and pg_temp.r('fp_leads')->>'error' = 'insufficient_scope');
+select pg_temp.fingerprints('limit1', 'ck_live_limited_a_key_0000000000000');
+select pg_temp.fingerprints('limit2', 'ck_live_limited_a_key_0000000000000');
+select pg_temp.chk('the key has a rate limit', pg_temp.r('limit1')->'fingerprints' is not null and pg_temp.r('limit2')->>'error' = 'rate_limited');
+
+-- Company B: not configured, module off, and never reaching company A.
+select pg_temp.raw('b_unset', pg_temp.key_b(), jsonb_build_object('proofs', jsonb_build_array(pg_temp.p('bb1', 'Boa Exemplo', '10.00'))));
+select pg_temp.fingerprints('b_unset_fp', pg_temp.key_b());
+select pg_temp.chk('a company that did not configure it: not_configured',
+  pg_temp.r('b_unset')->>'error' = 'not_configured' and pg_temp.r('b_unset_fp')->>'error' = 'not_configured');
+update public.organization_modules set enabled = false where organization_id = (select org_b from ids) and module_key = 'financeiro';
+select pg_temp.fingerprints('b_off', pg_temp.key_b());
+select pg_temp.chk('finance module off: module_disabled', pg_temp.r('b_off')->>'error' = 'module_disabled');
+update public.organization_modules set enabled = true where organization_id = (select org_b from ids) and module_key = 'financeiro';
+select pg_temp.act_as((select admin_b from ids));
+set local role authenticated;
+select public.fin_save_proof_settings((select org_b from ids), pg_temp.id('bank_b'), 'live', null);
+select public.fin_save_payee_link((select org_b from ids), null, 'Fornecedor So Da B', null, 'Fornecedor So Da B', true);
+reset role;
+select pg_temp.raw('b_cross', pg_temp.key_b(), jsonb_build_object('proofs', jsonb_build_array(pg_temp.p('bb2', 'Agua Exemplo', '80.00'))));
+select pg_temp.chk('a key of company B with a receiver and value of company A: ignored, A untouched',
+  pg_temp.st('b_cross', 'bb2') = 'ignored' and pg_temp.is_open('water')
+  and not exists (select 1 from public.fin_payment_proofs where organization_id = (select org_b from ids)));
+select pg_temp.fingerprints('fp_a', pg_temp.key_a());
+select pg_temp.fingerprints('fp_b', pg_temp.key_b());
+select pg_temp.chk('fingerprints: SHA-256 of the name and of the CNPJ of the active receivers',
+  pg_temp.r('fp_a')->'fingerprints' ? encode(extensions.digest('name:ENERGIA EXEMPLO SA', 'sha256'), 'hex')
+  and pg_temp.r('fp_a')->'fingerprints' ? encode(extensions.digest('cnpj:11111111000111', 'sha256'), 'hex')
+  and not pg_temp.r('fp_a')->'fingerprints' ? encode(extensions.digest('name:MARIA EXEMPLO', 'sha256'), 'hex'));
+select pg_temp.chk('fingerprints of one company never include another',
+  jsonb_array_length(pg_temp.r('fp_b')->'fingerprints') = 1
+  and pg_temp.r('fp_b')->'fingerprints' ? encode(extensions.digest('name:FORNECEDOR SO DA B', 'sha256'), 'hex')
+  and not pg_temp.r('fp_a')->'fingerprints' ? encode(extensions.digest('name:FORNECEDOR SO DA B', 'sha256'), 'hex'));
+update public.fin_bank_accounts set is_active = false where id = pg_temp.id('bank_b');
+select pg_temp.fingerprints('b_bank_off', pg_temp.key_b());
+select pg_temp.chk('a deactivated bank account: not_configured', pg_temp.r('b_bank_off')->>'error' = 'not_configured');
+
+-- Only the server reaches the entrances; nobody reaches the private functions.
+select pg_temp.chk('the app and anon cannot call the key entrances',
+  (select bool_and(not has_function_privilege(u, f, 'execute'))
+   from unnest(array['anon', 'authenticated']) u,
+        unnest(array['public.api_ingest_payment_proofs(text,jsonb)', 'public.api_payee_fingerprints(text)']) f)
+  and has_function_privilege('service_role', 'public.api_ingest_payment_proofs(text,jsonb)', 'execute')
+  and has_function_privilege('service_role', 'public.api_payee_fingerprints(text)', 'execute'));
+select pg_temp.chk('the app cannot call the private rule or settlement',
+  (select bool_and(not has_function_privilege(u, p.oid, 'execute'))
+   from unnest(array['anon', 'authenticated']) u, pg_proc p
+   where p.pronamespace = 'private'::regnamespace and (p.proname like 'fin\_proof%' or p.proname = 'fin_settle_by_proof')));
+
+---------------------------------------------------------------------------------------------------------------------
 -- End
 ---------------------------------------------------------------------------------------------------------------------
 select check_name, ok from results order by ok, check_name;
 do $$ begin
-  if exists (select 1 from results where ok is not true) or (select count(*) from results) < 25 then raise exception 'payment proofs contract failed'; end if;
+  if exists (select 1 from results where ok is not true) or (select count(*) from results) <> 72 then raise exception 'payment proofs contract failed'; end if;
 end $$;
 select 'payment proofs contract passed' as result;
 
