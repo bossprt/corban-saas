@@ -457,6 +457,7 @@ const RPC_MESSAGE: [RegExp, string][] = [
   [/invalid_ade|ade_required/, 'Nº contrato/ADE inválido'], [/invalid_amount|amount_required/, 'Valor inválido'], [/invalid_term/, 'Prazo inválido'],
   [/contract_type_not_in_table|contract_type_not_found/, 'Tipo de contrato não existe nessa tabela'],
   [/invalid_outstanding_balance|invalid_origin/, 'Saldo devedor inválido'], [/invalid_paid_on/, 'Data de pagamento inválida'],
+  [/proposal_already_exists/, 'Já existe contrato com esse banco e Nº (fora do seu acesso). Peça ao gestor para conferir'],
   [/not_authorized|forbidden/, 'Sem permissão'],
 ]
 const rpcMessage = (m: string | undefined) => RPC_MESSAGE.find(([re]) => re.test(m ?? ''))?.[1] ?? 'Erro ao gravar'
