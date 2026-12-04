@@ -49,6 +49,11 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ### Segurança: contrato duplicado fora do escopo (04/12/2026)
 - Segurança: em Novo contrato e na importação de contratos, um banco + ADE que já existe só devolve o contrato existente a quem pode vê-lo. Para quem não pode, o sistema recusa com "Já existe um contrato com esse banco e número (ADE). Peça ao gestor para conferir.", sem abrir nem informar o contrato, e nada é duplicado. Migration `20261204121818_direct_proposal_duplicate_scope_v1`; teste `tests/security/direct-proposal-duplicate-scope-contract.sql`.
+### Baixa automática por comprovante de Pix, fase 3: programa do Gmail, ainda não instalado (03/12/2026)
+- Adicionado: `integrations/gmail-comprovantes/` (Apps Script + passo a passo). Lê o marcador "Comprovantes", só envia recebedores cadastrados, sem CPF; três rodadas por dia; falha de propósito para o Google avisar o dono (recusa do servidor, e-mail não lido, sem assinatura do banco, 7 dias sem e-mail do banco).
+- Segurança (revisão independente): texto escrito por quem manda um Pix não é lido como pagamento nosso; e-mail do banco com outro remetente ou assunto é avisado em vez de ignorado; arquivos sem caracteres invisíveis.
+- `npm run test:unit` passa a rodar também os testes do programa (395 testes). O programa não foi instalado nem autorizado em conta Google; o texto real do e-mail do C6 vem do desenho aprovado e precisa ser conferido no ensaio.
+
 ### Baixa automática por comprovante de Pix, fase 2: entrada, telas e aviso, ainda não publicada (03/12/2026)
 - Adicionado (imagem aprovada pelo dono): `POST /api/v1/payment-proofs` e `GET /api/v1/payment-proofs/receivers`; aviso no Telegram (`TELEGRAM_BOT_TOKEN`, opcional); tela "A conferir" no Financeiro; "Recebedores do Pix" em Cadastros (conta, grupo do Telegram, Ensaio/Valendo com confirmação); histórico "Baixado automaticamente"; uso de chave "Comprovantes".
 - Segurança (revisão independente): aviso do Telegram que não chega fica registrado e aparece nas telas (`notice_failed_at`, `api_note_proof_notice`, só pelo servidor); "Valendo" exige o grupo do Telegram; recebedor desativado com Pix pendente é avisado na tela. Contrato com 107 verificações.

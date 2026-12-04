@@ -38,6 +38,11 @@ Phase 2 (built and reviewed):
 - The Gmail program (Tasks 6-7) must tell the owner when the server refuses it (401, 402, 403, 409 `not_configured`, e.g. the bank account was deactivated): otherwise the automation stops silently.
 - `NEXT_PUBLIC_SITE_URL` must be set where it runs (the notice link falls back to the request's host).
 
+Phase 3 (built and reviewed):
+- The reader only takes the sentence when no value and no word of another operation comes before it (a payer's Pix message must not become a payment). Check against real sent and received samples before "Valendo".
+- The program also warns about bank e-mails with another sender or subject, and about 7 days without any bank e-mail.
+- Tests run with `node --test "integrations/gmail-comprovantes/test/*.test.js"` (also part of `npm run test:unit`).
+
 ## Global Constraints
 
 - Only Pix sent by C6, amount equal to the cent. No interest, discount or partial payment here.
