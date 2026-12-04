@@ -3,7 +3,7 @@ import { SubmitButton } from '@/components/SubmitButton'
 import { requireAppContext } from '@/lib/appContext'
 import { getValorPortalCredential, listValorLinks } from '@/lib/valor-portal.server'
 import { ValorCredentialForm } from './CredentialForm'
-import { forgetValorLink, testValor } from './actions'
+import { forgetValorLink, saveValorStartDay, testValor } from './actions'
 
 const when = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })
 
@@ -36,6 +36,17 @@ export default async function ValorPortalPage() {
               <SubmitButton pendingText="Testando..." className="h-9 rounded-[10px] border border-line px-3 font-medium text-ink-soft hover:bg-surface-muted">Testar</SubmitButton>
             </form>
           </div>
+        )}
+        {credential && (
+          <form action={saveValorStartDay} className="flex flex-wrap items-end gap-3 border-t border-line px-5 py-3">
+            <label className="block text-[13px] font-medium text-ink-soft">Importar operações criadas a partir de
+              <input name="import_from" type="date" defaultValue={credential.import_from ?? ''} min="2020-01-01" className="field mt-1.5 block w-48" />
+            </label>
+            <SubmitButton pendingText="Salvando..." className="h-10 rounded-[10px] border border-line px-4 font-medium text-ink-soft hover:bg-surface-muted">Salvar data</SubmitButton>
+            <p className="w-full text-xs text-muted">{credential.import_from
+              ? `Operações criadas no portal antes de ${credential.import_from.split('-').reverse().join('/')} nunca entram.`
+              : 'Sem data: vale só o período escolhido na busca. Deixe vazio e salve para tirar a data.'}</p>
+          </form>
         )}
         <details className="border-t border-line px-5 py-3" open={!credential}>
           <summary className="cursor-pointer text-[13px] font-medium text-brand hover:text-brand-strong">{credential ? 'Trocar acesso' : 'Cadastrar acesso'}</summary>

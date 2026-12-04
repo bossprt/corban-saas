@@ -31,6 +31,15 @@ export async function testValor() {
   revalidatePath('/app/configuracao/valor')
 }
 
+// The first day whose operations may be imported (empty clears it). Admin only.
+export async function saveValorStartDay(formData: FormData) {
+  const { organization, membership, user } = await requireAppContext()
+  const day = String(formData.get('import_from') ?? '').trim()
+  if (membership.role !== 'admin' || (day && !/^\d{4}-\d{2}-\d{2}$/.test(day))) return
+  await createAdminClient().rpc('valor_portal_set_import_from', { p_actor: user.id, p_org: organization.id, p_day: day || null })
+  revalidatePath('/app/configuracao/valor')
+}
+
 // Forgets a remembered table of the Valor contract search; the next search asks again.
 export async function forgetValorLink(formData: FormData) {
   const { organization, membership } = await requireAppContext()

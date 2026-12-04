@@ -4,6 +4,8 @@
 -- Supabase Vault (encrypted); the table keeps only a masked hint of the e-mail and the result of the last connection
 -- test. Tenants never read the table or the secret: only the server (service role), after checking the user is the
 -- company's administrator (or may import contracts, for the search), calls these functions.
+-- import_from: operations created in the portal before this day are never imported (owner, 04/12/2026: nothing from
+-- July 2026 or before); null means only the period chosen on the search applies.
 -- valor_links: the Corban table the owner picked for a portal product + table ("variante"), remembered for later
 -- searches; the administrator can forget one in Configuração > Banco Valor. Same rules as bevicred_links.
 -- Contract: tests/security/valor-portal-contract.sql
@@ -12,6 +14,7 @@ create table public.valor_portal_credentials (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null unique references public.organizations(id) on delete restrict,
   login_hint text not null,
+  import_from date check (import_from is null or import_from >= date '2020-01-01'),
   secret_id uuid not null unique,
   last_test_at timestamptz,
   last_test_ok boolean,
@@ -68,12 +71,24 @@ begin
 end
 $$;
 
+-- The first day whose operations may be imported (null clears it).
+create or replace function public.valor_portal_set_import_from(p_actor uuid, p_org uuid, p_day date)
+returns void language plpgsql security definer set search_path to '' as $$
+begin
+  if p_day is not null and (p_day < date '2020-01-01' or p_day > current_date + 366) then raise exception 'valor_portal_invalid_import_from'; end if;
+  update public.valor_portal_credentials set import_from = p_day, updated_at = now(), updated_by = p_actor where organization_id = p_org;
+  if not found then raise exception 'valor_portal_credential_not_found'; end if;
+end
+$$;
+
 revoke all on function public.valor_portal_save_credential(uuid, uuid, text, text) from public, anon, authenticated;
 revoke all on function public.valor_portal_credential_secret(uuid) from public, anon, authenticated;
 revoke all on function public.valor_portal_record_test(uuid, boolean, text) from public, anon, authenticated;
 grant execute on function public.valor_portal_save_credential(uuid, uuid, text, text) to service_role;
 grant execute on function public.valor_portal_credential_secret(uuid) to service_role;
 grant execute on function public.valor_portal_record_test(uuid, boolean, text) to service_role;
+revoke all on function public.valor_portal_set_import_from(uuid, uuid, date) from public, anon, authenticated;
+grant execute on function public.valor_portal_set_import_from(uuid, uuid, date) to service_role;
 
 create table public.valor_links (
   organization_id uuid not null references public.organizations(id) on delete restrict,

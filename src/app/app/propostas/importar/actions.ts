@@ -135,6 +135,7 @@ async function resolve(ctx: Ctx, formData: FormData): Promise<{ result: ImportRe
     const got = await fetchValorProduction(organization.id, `${addDaysISO(todaySP(), -(days - 1))}T03:00:00Z`)
     if (!got.configured) return { result: { ...empty, api: true, error: 'Cadastre o acesso ao portal da Valor em Configuração > Banco Valor.' }, resolved: [] }
     notices.push(...got.errors)
+    if (got.beforeStart && got.startDay) notices.push(`${got.beforeStart} operação(ões) criadas antes de ${got.startDay.split('-').reverse().join('/')} ficaram de fora (Configuração > Banco Valor).`)
     const sheet = valorSheet(got.ops, layout.bankName)
     if (sheet.waiting) notices.push(`${sheet.waiting} operação(ões) ainda sem o número do banco (código externo): entram numa próxima busca, quando o portal sincronizar.`)
     if (sheet.meta.length === 0) return { result: { ...empty, api: true, notices, error: got.errors.length ? 'Não foi possível ler o portal da Valor.' : `O portal da Valor não trouxe contratos com número do banco nos últimos ${days} dias.` }, resolved: [] }

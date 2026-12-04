@@ -55,6 +55,19 @@ insert into results select 'new login clears the last test', c.last_test_ok is n
   from public.valor_portal_credentials c, cred where c.id = cred.id;
 insert into results select 'one login per company', (select count(*) from public.valor_portal_credentials where organization_id = (select org_a from ids)) = 1;
 
+-- Import start day.
+select public.valor_portal_set_import_from(admin_a, org_a, date '2026-08-01') from ids;
+insert into results select 'import start day saved', c.import_from = date '2026-08-01' from public.valor_portal_credentials c, cred where c.id = cred.id;
+insert into results select 'saving the login keeps the start day',
+  public.valor_portal_save_credential(admin_a, org_a, 'novo@empresa.teste', 'senha-ficticia-03') = cred.id
+  and (select import_from from public.valor_portal_credentials where id = cred.id) = date '2026-08-01' from ids, cred;
+insert into results select 'absurd start day refused',
+  pg_temp.err(format('select public.valor_portal_set_import_from(null, %L, %L)', org_a, '1990-01-01')) like '%valor_portal_invalid_import_from%' from ids;
+insert into results select 'start day of a company without login refused',
+  pg_temp.err(format('select public.valor_portal_set_import_from(null, %L, %L)', '00000000-0000-4000-8000-0000000bb0ff', '2026-08-01')) like '%valor_portal_credential_not_found%';
+select public.valor_portal_set_import_from(admin_a, org_a, null) from ids;
+insert into results select 'start day cleared', c.import_from is null from public.valor_portal_credentials c, cred where c.id = cred.id;
+
 -- Links: only a table of the same company.
 create temp table tbl as select id from public.product_tables where organization_id = (select org_a from ids) limit 1;
 insert into results select 'link to own table',
@@ -76,6 +89,8 @@ insert into results select 'admin cannot read the secret',
   pg_temp.err(format('select public.valor_portal_credential_secret(%L)', org_a)) like '%permission denied%' from ids;
 insert into results select 'admin cannot save directly',
   pg_temp.err(format('select public.valor_portal_save_credential(null, %L, %L, %L)', org_a, 'x@empresa.teste', 'senha-ficticia-04')) like '%permission denied%' from ids;
+insert into results select 'admin cannot set the start day',
+  pg_temp.err(format('select public.valor_portal_set_import_from(null, %L, %L)', org_a, '2026-08-01')) like '%permission denied%' from ids;
 insert into results select 'admin cannot record a test',
   pg_temp.err(format('select public.valor_portal_record_test(%L, true, %L)', org_a, 'ok')) like '%permission denied%' from ids;
 reset role;
@@ -83,7 +98,7 @@ reset role;
 select check_name, ok from results order by ok, check_name;
 do $$ begin
   if exists (select 1 from results where ok is not true) then raise exception 'valor portal contract failed'; end if;
-  if (select count(*) from results) < 22 then raise exception 'valor portal contract incomplete'; end if;
+  if (select count(*) from results) < 28 then raise exception 'valor portal contract incomplete'; end if;
 end $$;
 
 rollback;

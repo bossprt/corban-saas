@@ -11,12 +11,12 @@ import type { ValorOperation } from '@/lib/imports/valor-portal'
 const BASE = (process.env.NODE_ENV !== 'production' && process.env.VALOR_PORTAL_URL_DEV) || 'https://valorfinanciamentos.titan.ceoslab.app'
 const TOKEN_URL = `${BASE}/auth/realms/valorfinanciamentos/protocol/openid-connect/token`
 
-export type ValorPortalCredential = { login_hint: string; last_test_at: string | null; last_test_ok: boolean | null; last_test_message: string | null }
+export type ValorPortalCredential = { login_hint: string; import_from: string | null; last_test_at: string | null; last_test_ok: boolean | null; last_test_message: string | null }
 
 // The company's login, without the secret. The caller has already checked the user's permission in the company.
 export async function getValorPortalCredential(org: string): Promise<ValorPortalCredential | null> {
   const { data, error } = await createAdminClient().from('valor_portal_credentials')
-    .select('login_hint, last_test_at, last_test_ok, last_test_message').eq('organization_id', org).maybeSingle()
+    .select('login_hint, import_from, last_test_at, last_test_ok, last_test_message').eq('organization_id', org).maybeSingle()
   if (error) throw new Error('valor_portal_credentials_unavailable')
   return data
 }
@@ -80,19 +80,25 @@ async function inBatches<T, R>(items: T[], size: number, fn: (t: T) => Promise<R
 const PAGE = 50
 const MAX_PAGES = 20
 
-// The company's operations changed since `sinceIso` (newest first), each with its full detail. Read only.
-export async function fetchValorProduction(org: string, sinceIso: string): Promise<{ ops: ValorOperation[]; errors: string[]; configured: boolean }> {
+// The company's operations changed since `sinceIso` (newest first), each with its full detail. Read only. Operations
+// created before the company's start day (Configuração > Banco Valor) are left out before any detail is read.
+export async function fetchValorProduction(org: string, sinceIso: string): Promise<{ ops: ValorOperation[]; errors: string[]; configured: boolean; beforeStart: number; startDay: string | null }> {
   const s = await signIn(org)
-  if (!s.ok) return { ops: [], errors: s.reason === 'not_configured' ? [] : [SIGN_IN_TEXT[s.reason]], configured: s.reason !== 'not_configured' }
+  if (!s.ok) return { ops: [], errors: s.reason === 'not_configured' ? [] : [SIGN_IN_TEXT[s.reason]], configured: s.reason !== 'not_configured', beforeStart: 0, startDay: null }
+  const startDay = (await getValorPortalCredential(org).catch(() => null))?.import_from ?? null
+  // Midnight in São Paulo (UTC-3) of the start day.
+  const startIso = startDay ? `${startDay}T03:00:00Z` : ''
+  let beforeStart = 0
   const ids: number[] = []
   const errors: string[] = []
-  type Summary = { content?: { id?: unknown; updatedAt?: unknown }[]; last?: unknown }
+  type Summary = { content?: { id?: unknown; updatedAt?: unknown; createdAt?: unknown }[]; last?: unknown }
   for (let page = 0; page < MAX_PAGES; page++) {
     const got = await get<Summary>(s.token, `/api/operations/summary?pageNumber=${page}&pageSize=${PAGE}&searchString=&sort=updatedAt%2CDESC%2CnullsLast`).catch(() => null)
     if (!got || !Array.isArray(got.content)) { errors.push('O portal da Valor não entregou a lista de operações.'); break }
     let older = false
     for (const o of got.content) {
       if (typeof o.updatedAt === 'string' && o.updatedAt < sinceIso) { older = true; break }
+      if (startIso && (typeof o.createdAt !== 'string' || o.createdAt < startIso)) { beforeStart++; continue }
       if (typeof o.id === 'number') ids.push(o.id)
     }
     if (older || got.last === true || got.content.length < PAGE) break
@@ -101,7 +107,7 @@ export async function fetchValorProduction(org: string, sinceIso: string): Promi
   const details = await inBatches(ids, 6, id => get<ValorOperation>(s.token, `/api/operations/${id}`).catch(() => null))
   const missing = details.filter(d => !d).length
   if (missing) errors.push(`${missing} operação(ões) sem detalhe do portal: ficaram para a próxima busca.`)
-  return { ops: details.filter((d): d is ValorOperation => !!d), errors, configured: true }
+  return { ops: details.filter((d): d is ValorOperation => !!d), errors, configured: true, beforeStart, startDay }
 }
 
 export type ValorLink = { external_key: string; external_label: string; target: string }
