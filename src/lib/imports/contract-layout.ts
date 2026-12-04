@@ -30,7 +30,8 @@ export type ContractLayout = {
   pdf?: 'valor'
   // The contracts come from a partner's webservice (lib/imports/bevicred-production), not a file; each line names its
   // own bank, and a line without a known table waits for the owner's pick, which is remembered.
-  api?: 'bevicred'
+  // 'valor': the Banco Valor Titan portal (lib/imports/valor-portal): one bank (bankName), its own tables only.
+  api?: 'bevicred' | 'valor'
   // The file is a promoter's report (Efetiva Mais): each line names its bank ("Banco") and only the company's tables of
   // this promoter (provider name) are matched, so the same bank code under another promoter is never picked.
   provider?: string
@@ -180,12 +181,15 @@ export const CONTRACT_LAYOUTS: ContractLayout[] = [
   { key: 'valor', label: 'Valor Financiamento (PDF)', bankName: 'Valor Financiamento', columns: VALOR_COLUMNS, pdf: 'valor' },
   { key: 'efetivamais', label: 'Efetiva Mais', bankName: '', provider: 'Efetivamais', columns: EFETIVA_COLUMNS },
   { key: 'bevicred', label: 'Bevicred (API)', bankName: '', api: 'bevicred' },
+  { key: 'valor-portal', label: 'Banco Valor (portal)', bankName: 'Valor Financiamento', api: 'valor' },
 ]
 // The layouts a company can use: a bank layout only when the company has that bank (the import looks the bank up by
 // this exact name), a promoter layout only when it has that promoter, the Bevicred layout only when it has a Bevicred
 // credential. Smart's banks stay out of MAIS VALOR.
-export const layoutsFor = (bankNames: string[], bevicred: boolean, providers: string[] = []) =>
-  CONTRACT_LAYOUTS.filter(l => (l.api ? bevicred : l.provider ? providers.some(p => normalize(p) === normalize(l.provider!)) : bankNames.includes(l.bankName)))
+// The Valor portal layout only when the company has the bank and a portal login.
+export const layoutsFor = (bankNames: string[], bevicred: boolean, providers: string[] = [], valorPortal = false) =>
+  CONTRACT_LAYOUTS.filter(l => (l.api === 'bevicred' ? bevicred : l.api === 'valor' ? valorPortal && bankNames.includes(l.bankName)
+    : l.provider ? providers.some(p => normalize(p) === normalize(l.provider!)) : bankNames.includes(l.bankName)))
 export const MAX_CONTRACT_LINES = 500
 
 // Header aliases, compared after normalize(). When several columns feed one field (Telefone and Celular), the first
@@ -533,7 +537,7 @@ export const BEVICRED_PROVIDER = 'Bevicred'
 // promoter only, since the same bank under another promoter has its own commission (and often the same bank code).
 export function tableFitsLayout(layout: Pick<ContractLayout, 'api' | 'provider'>, row: { bank_id: string; provider_name: string | null },
   bankIds: Set<string>, layoutBankId: string): boolean {
-  const provider = layout.api ? BEVICRED_PROVIDER : layout.provider
+  const provider = layout.api === 'bevicred' ? BEVICRED_PROVIDER : layout.api ? undefined : layout.provider
   if (!provider) return row.bank_id === layoutBankId
   return bankIds.has(row.bank_id) && normalize(row.provider_name ?? '') === normalize(provider)
 }

@@ -15,6 +15,11 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ## [Unreleased]
 
+### Busca de contratos no portal do Banco Valor (04/12/2026)
+- Adicionado (dono): o portal da Valor (Titan) não exporta planilha, então o Corban lê as operações pela API do próprio portal, com o login da empresa. Configuração > Banco Valor (só Administrador): e-mail e senha do portal guardados no cofre (Vault), com o e-mail mascarado e os botões Testar e Trocar acesso. Propostas > Importar contratos > "Banco Valor (portal)" > "Buscar na Valor" (7, 15 ou 30 dias de operações alteradas) mostra a mesma prévia da Bevicred e nada é gravado sem confirmar.
+- Regras: o Nº do contrato (ADE) é o "Código externo da operação", só os números, que é o número do relatório de comissão da Valor. Operação ainda sem esse número fica para uma próxima busca. Contratos entram sem vendedor (o portal não diz quem vendeu; a equipe escolhe). Status do portal viram etapas da esteira (Paga, Aprovada, Pendência, Recusada, Cancelada, Em análise no banco; "TESTE" fica de fora). Recusado ou cancelado que não está no Corban não entra. O cliente só ganha os campos vazios. Contratos da base antiga (2tech) ficam de fora. O produto do portal sugere o convênio (Rio Branco, Acre...) e a tabela escolhida para produto + tabela do portal fica lembrada (Configuração > Banco Valor > Tabelas da Valor ligadas, com Esquecer).
+- Migration `20261204150000_valor_portal_v1` (tabelas `valor_portal_credentials` e `valor_links`, funções só para o servidor); teste `tests/security/valor-portal-contract.sql`. A busca automática a cada 2 horas vem num passo seguinte, depois das primeiras importações conferidas.
+
 ### Segurança: contrato duplicado fora do escopo (04/12/2026)
 - Segurança: em Novo contrato e na importação de contratos, um banco + ADE que já existe só devolve o contrato existente a quem pode vê-lo. Para quem não pode, o sistema recusa com "Já existe um contrato com esse banco e número (ADE). Peça ao gestor para conferir.", sem abrir nem informar o contrato, e nada é duplicado. Migration `20261204121818_direct_proposal_duplicate_scope_v1`; teste `tests/security/direct-proposal-duplicate-scope-contract.sql`.
 
