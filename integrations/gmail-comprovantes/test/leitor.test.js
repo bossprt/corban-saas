@@ -1,0 +1,90 @@
+// All names, numbers and e-mail headers here are invented.
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const { createHash } = require('node:crypto')
+const { normName, parseProof, isAuthenticC6, isRegistered } = require('../Leitor.js')
+
+const sha = s => createHash('sha256').update(s, 'utf8').digest('hex')
+const body = 'Pix enviado no valor de R$ 1.234,56, para EMPRESA EXEMPLO & CIA, LTDA, CNPJ 12.345.678/0001-90, em 03/12/2026.'
+const parsed = { kind: 'sent', amount: '1234.56', payee: 'EMPRESA EXEMPLO & CIA, LTDA', cnpj: '12345678000190', paid_on: '2026-12-03' }
+
+test('reads value with thousands separator and a name with comma and &', () => {
+  assert.deepEqual(parseProof(body), parsed)
+})
+
+test('reads the sentence broken over lines, inside other text and with hard spaces', () => {
+  const broken = 'Olá!\r\n\r\nPix enviado no valor de R$ 1.234,56, para EMPRESA\r\nEXEMPLO & CIA, LTDA,\r\nCNPJ 12.345.678/0001-90,\r\nem 03/12/2026.\r\n\r\nAbraços'
+  assert.deepEqual(parseProof(broken), parsed)
+})
+
+test('keeps accents and a value in the millions', () => {
+  const r = parseProof('Pix enviado no valor de R$ 1.000.000,00, para Comércio Exêmplo Ltda, CNPJ 12345678000190, em 29/02/2028.')
+  assert.equal(r.amount, '1000000.00')
+  assert.equal(r.payee, 'Comércio Exêmplo Ltda')
+  assert.equal(r.paid_on, '2028-02-29')
+})
+
+test('a person is read by name only: no CPF digit leaves the reader', () => {
+  const r = parseProof('Pix enviado no valor de R$ 50,00, para Fulano de Tal 12345678901, CPF ***.456.789-**, em 03/12/2026.')
+  assert.deepEqual(r, { kind: 'sent', amount: '50.00', payee: 'Fulano de Tal', cnpj: null, paid_on: '2026-12-03' })
+  assert.doesNotMatch(JSON.stringify(r), /456|789|12345678901/)
+})
+
+test('anything else is not read', () => {
+  const no = [
+    'Pix agendado no valor de R$ 10,00, para EMPRESA EXEMPLO, CNPJ 12.345.678/0001-90, em 03/12/2026.',
+    'Pix recebido no valor de R$ 10,00, de EMPRESA EXEMPLO, CNPJ 12.345.678/0001-90, em 03/12/2026.',
+    'Pix devolvido no valor de R$ 10,00.',
+    'Sua fatura chegou.',
+    '',
+    'Pix enviado no valor de R$ 10,00, para EMPRESA EXEMPLO, CNPJ 12.345.678/0001-90, em 31/02/2026.',
+    'Pix enviado no valor de R$ 0,00, para EMPRESA EXEMPLO, CNPJ 12.345.678/0001-90, em 03/12/2026.',
+    'Pix enviado no valor de R$ 12.34,00, para EMPRESA EXEMPLO, CNPJ 12.345.678/0001-90, em 03/12/2026.',
+    `${body} ${body.replace('1.234,56', '9,00')}`,
+  ]
+  for (const text of no) assert.equal(parseProof(text), null, text)
+})
+
+const google = result => `Authentication-Results: mx.google.com;\r\n       ${result};\r\n       spf=pass (google.com: domain designates 192.0.2.1 as permitted sender) smtp.mailfrom=no-reply@c6bank.com.br`
+const raw = (...headers) => `Delivered-To: dono@exemplo.test\r\n${headers.join('\r\n')}\r\nFrom: C6 Bank <no-reply@c6bank.com.br>\r\nSubject: x\r\n\r\ncorpo`
+const good = 'dkim=pass header.i=@c6bank.com.br header.s=s1 header.b=abc'
+
+test("accepts only the bank's signature as checked by Google", () => {
+  assert.equal(isAuthenticC6(raw(google(good))), true)
+  assert.equal(isAuthenticC6(raw(google('dkim=pass header.d=c6bank.com.br'))), true)
+  assert.equal(isAuthenticC6(raw(google('dkim=pass header.i=@mail.c6bank.com.br'))), true)
+  assert.equal(isAuthenticC6(raw(google(`dkim=pass header.i=@envio.exemplo.test;\r\n       ${good}`))), true)
+})
+
+test('refuses forged, failed and look-alike signatures', () => {
+  const no = [
+    raw(google('dkim=fail header.i=@c6bank.com.br')),
+    raw(google('dkim=pass header.i=@c6bank.com.br.evil.test')),
+    raw(google('dkim=pass header.i=@evilc6bank.com.br')),
+    raw(google('dkim=pass header.i=@evil.test'), google(good)), // forged one sits below Google's
+    raw(`Authentication-Results: evil.test; ${good}`),
+    raw(`ARC-Authentication-Results: i=1; mx.google.com; ${good}`),
+    raw(google('dkim=neutral header.i=@evil.test'.concat(' (dkim=pass header.i=@c6bank.com.br)'))),
+    raw('Authentication-Results: mx.google.com; spf=pass smtp.mailfrom="a;dkim=pass header.i=@c6bank.com.br "@evil.test'),
+    raw() + `\r\n${google(good)}`, // in the body, not in the headers
+    '',
+  ]
+  for (const message of no) assert.equal(isAuthenticC6(message), false, message)
+})
+
+test('compares names the way the database does', () => {
+  assert.equal(normName('  Empresa Exêmplo & Cia. LTDA '), 'EMPRESA EXEMPLO CIA LTDA')
+  assert.equal(normName('Ação'), 'ACAO')
+  for (const cpf of ['12345678901', '123.456.789-01', '***.456.789-**']) assert.equal(normName(`Fulano de Tal ${cpf}`), 'FULANO DE TAL')
+  assert.equal(normName('Loja 12345678000190'), 'LOJA 12345678000190')
+})
+
+test('only a registered receiver, by name or CNPJ, passes', () => {
+  const byName = new Set([sha('name:EMPRESA EXEMPLO CIA LTDA')])
+  const byCnpj = new Set([sha('cnpj:12345678000190')])
+  assert.equal(isRegistered(parsed, byName, sha), true)
+  assert.equal(isRegistered(parsed, byCnpj, sha), true)
+  assert.equal(isRegistered({ ...parsed, cnpj: null }, byCnpj, sha), false)
+  assert.equal(isRegistered(parsed, new Set([sha('name:OUTRA EMPRESA')]), sha), false)
+  assert.equal(isRegistered(parsed, new Set(), sha), false)
+})

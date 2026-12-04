@@ -1,0 +1,54 @@
+// Reads the receipt of a Pix sent from the bank e-mail. Pure functions: no Google service is used here, so the same file
+// runs in Apps Script and in the tests.
+
+// A name without CPF (MEI legal names carry the owner's CPF): same rule as private.fin_clean_name in the database.
+function cleanName(s) {
+  return String(s)
+    .replace(/(?<![0-9*])[0-9*]{3}\.?[0-9]{3}\.?[0-9]{3}-?[0-9*]{2}(?![0-9*])/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[ -]+|[ -]+$/g, '')
+}
+
+// How names are compared: same as private.fin_norm_name in the database.
+function normName(s) {
+  return cleanName(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim()
+}
+
+// The only wording known: "Pix enviado no valor de R$ X, para NAME, CNPJ|CPF NUMBER, em DD/MM/AAAA". Anything else, or a
+// text with two of these, is not read.
+function parseProof(body) {
+  const text = String(body).replace(/[​-‍﻿­]/g, '').replace(/\s+/g, ' ')
+  const found = Array.from(text.matchAll(/Pix enviado no valor de R\$ ?(\d{1,3}(?:\.\d{3})*|\d+),(\d{2}), para (.{1,200}?), (?:CNPJ|CPF)(?:\/(?:CNPJ|CPF))?:? ?([0-9Xx*•./ -]{6,20}?), em (\d{2})\/(\d{2})\/(\d{4})(?!\d)/g))
+  if (found.length !== 1) return null
+  const [, whole, cents, name, document, day, month, year] = found[0]
+  const amount = `${whole.replace(/\./g, '')}.${cents}`
+  const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)))
+  const payee = cleanName(name)
+  if (!/[1-9]/.test(amount) || date.getUTCDate() !== Number(day) || date.getUTCMonth() !== Number(month) - 1) return null
+  if (payee.length > 120 || normName(payee).length < 2) return null
+  // Only a full CNPJ is kept; a CPF (masked or not) is dropped here and never leaves.
+  const digits = document.replace(/[./ -]/g, '')
+  return { kind: 'sent', amount, payee, cnpj: /^\d{14}$/.test(digits) ? digits : null, paid_on: `${year}-${month}-${day}` }
+}
+
+// True when Google itself checked the bank's signature. Only the first "Authentication-Results" written by Google counts:
+// Gmail puts its own above anything the sender put in the message.
+function isAuthenticC6(rawMessage) {
+  const headers = String(rawMessage).split(/\r?\n\r?\n/)[0].replace(/\r?\n[ \t]+/g, ' ').split(/\r?\n/)
+  for (const line of headers) {
+    const header = /^Authentication-Results:(.*)$/i.exec(line)
+    if (!header) continue
+    // Quoted text and comments are free text from the sender's side: they cannot be read as results.
+    const parts = header[1].replace(/"(?:[^"\\]|\\.)*"/g, ' ').replace(/\([^()]*\)/g, ' ').split(';')
+    if (parts[0].trim().split(/\s+/)[0].toLowerCase() !== 'mx.google.com') continue
+    return parts.slice(1).some(p => /^\s*dkim=pass\b/i.test(p) && /\sheader\.(?:i=[^\s@]*@|d=)(?:[a-z0-9-]+\.)*c6bank\.com\.br(?=\s|$)/i.test(p))
+  }
+  return false
+}
+
+// Only receivers registered in the system leave Gmail. The system gives fingerprints, never names.
+function isRegistered(proof, fingerprints, sha256Hex) {
+  return fingerprints.has(sha256Hex(`name:${normName(proof.payee)}`)) || (!!proof.cnpj && fingerprints.has(sha256Hex(`cnpj:${proof.cnpj}`)))
+}
+
+if (typeof module !== 'undefined') module.exports = { cleanName, normName, parseProof, isAuthenticC6, isRegistered }
