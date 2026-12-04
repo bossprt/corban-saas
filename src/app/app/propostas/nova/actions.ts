@@ -61,6 +61,7 @@ export async function createDirectProposal(formData: FormData) {
   if (error) {
     const m = error.message ?? ''
     if (/ade_required/.test(m)) return back('erro:ade_obrigatorio', client)
+    if (/proposal_already_exists/.test(m)) return back('erro:proposta_ja_existe_fora', client)
     if (/invalid_ade/.test(m)) return back('erro:ade_invalido', client)
     if (/invalid_amount|amount_required/.test(m)) return back('erro:valor_invalido', client)
     if (/invalid_term/.test(m)) return back('erro:prazo_invalido', client)

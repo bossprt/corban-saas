@@ -192,6 +192,7 @@ export const FEEDBACK = {
   'erro:saldo_devedor_invalido': 'Saldo devedor inválido. Use o formato 8.500,00 (ou deixe em branco).',
   'erro:tipo_fora_da_tabela': 'Esta tabela não tem linha para o tipo de contrato escolhido. Escolha outro tipo ou outra tabela.',
   'ok:ir_origem_salvo': 'IR retido salvo para esta origem.',
+  'erro:proposta_ja_existe_fora': 'Já existe um contrato com esse banco e número (ADE). Peça ao gestor para conferir.',
   'erro:ade_obrigatorio': 'Proposta já digitada precisa do número no banco (ADE).',
   'erro:ade_invalido': 'ADE inválido: use letras, números, ponto, barra ou hífen.',
   'erro:nota_obrigatoria': 'Escreva uma observação (onde viu, o que falta).',
