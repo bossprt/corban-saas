@@ -165,6 +165,20 @@ test('an e-mail it cannot read: the others are sent, it warns once, the next run
   assert.equal(w.posted().length, 1)
 })
 
+const got = value => `Sua empresa recebeu um Pix no valor de R$ ${value}, de EMPRESA EXEMPLO, CNPJ 12.345.678/0001-90, em 03/12/2026.`
+
+test('a Pix received is set aside without a warning, unless the bank did not sign it', () => {
+  const w = program([mail(got('9,00')), mail(sent('1,00', 'Empresa Exemplo'))])
+  w.run('rodar')
+  assert.equal(w.posted().length, 1)
+  assert.deepEqual([...w.store.keys()].filter(k => k.startsWith('erro:')), [])
+  // Only received e-mails: nothing to send, and the bank was heard, so no silence warning either.
+  const only = program([mail(got('9,00'))])
+  only.run('rodar')
+  assert.equal(only.posted().length, 0)
+  assert.throws(() => program([mail(got('9,00'), { dkim: 'fail' })]).run('rodar'), /assinatura do banco/)
+})
+
 test('an e-mail without the bank signature is never sent, and is warned once', () => {
   const w = program([mail(sent('1,00', 'Empresa Exemplo'), { dkim: 'fail' })])
   assert.throws(() => w.run('rodar'), /assinatura do banco/)
@@ -238,6 +252,7 @@ test('listarRecebedores sends nothing and shows who was paid and which wordings 
     mail(sent('3,00', 'Fulano de Tal 12345678901', 'CPF ***.456.789-**')),
     mail('Pix recebido no valor de R$ 7,00, de Beltrano.'),
     mail('Pix de Beltrano chegou.'),
+    mail(got('7,77')),
   ], { props: {} })
   w.run('listarRecebedores')
   const log = w.logs.join('\n')
@@ -247,7 +262,7 @@ test('listarRecebedores sends nothing and shows who was paid and which wordings 
   assert.match(log, /Empresa Exemplo — CNPJ 12345678000190/i)
   assert.match(log, /Fulano de Tal — pessoa/)
   assert.match(log, /1 × texto que o programa não conhece: Pix recebido$/m)
-  assert.doesNotMatch(log, /456\.789|\*\*\*|12345678901|Beltrano|7,00/)
+  assert.doesNotMatch(log, /456\.789|\*\*\*|12345678901|Beltrano|7,00|7,77|Pix no\b/)
 })
 
 test('criarGatilho leaves exactly three runs a day', () => {

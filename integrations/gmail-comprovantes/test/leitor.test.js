@@ -4,7 +4,7 @@ const assert = require('node:assert/strict')
 const { createHash } = require('node:crypto')
 const { readFileSync } = require('node:fs')
 const { join } = require('node:path')
-const { normName, parseProof, isAuthenticC6, isRegistered } = require('../Leitor.js')
+const { normName, parseProof, isReceived, isAuthenticC6, isRegistered } = require('../Leitor.js')
 
 const sha = s => createHash('sha256').update(s, 'utf8').digest('hex')
 const body = 'Pix enviado no valor de R$ 1.234,56, para EMPRESA EXEMPLO & CIA, LTDA, CNPJ 12.345.678/0001-90, em 03/12/2026.'
@@ -60,6 +60,25 @@ test('a sentence written inside another e-mail is not read', () => {
   ]
   for (const text of no) assert.equal(parseProof(text), null, text)
   assert.deepEqual(parseProof(`Olá, Fulano. ${body} Esta é uma mensagem automática, não responda.`), parsed)
+})
+
+// The bank sends the Pix received with the same sender and subject: it is set aside, and nothing else is.
+test("the bank's e-mail about a Pix received is recognised, and only that one", () => {
+  const received = 'Sua empresa recebeu um Pix no valor de R$ 1.234,56, de EMPRESA EXEMPLO & CIA, LTDA, CNPJ 12.345.678/0001-90, em 03/12/2026.'
+  assert.equal(isReceived(`C6 Bank\n\nOlá,\n\n${received}\n\nAté mais,\n*Time C6 Empresas*\n\nCentral de Relacionamento 7h às 20h`), true)
+  assert.equal(isReceived(`${received} Mensagem: ${body}`), true)
+  assert.equal(parseProof(received), null)
+  const no = [
+    body,
+    body.replace('EMPRESA', 'Sua empresa recebeu um Pix no valor de R$ 1,00'),
+    `Valor: R$ 1,00. ${received}`,
+    `${received} Devolução de Pix`,
+    `${received} Valor estornado`,
+    'Pix recebido no valor de R$ 7,00, de Beltrano.',
+    'Sua empresa recebeu um Pix.',
+    '',
+  ]
+  for (const text of no) assert.equal(isReceived(text), false, text)
 })
 
 // The owner installs by copy and paste: an invisible character lost on the way would change the rules.

@@ -42,6 +42,7 @@ function rodar() {
     const id = message.getId()
     quando[id] = Utilities.formatDate(message.getDate(), FUSO, 'dd/MM HH:mm')
     const lido = lerMensagem_(message)
+    if (lido.recebido) continue
     if (lido.motivo) {
       problemas.push({ id, motivo: lido.motivo })
       continue
@@ -78,6 +79,7 @@ function listarRecebedores() {
   const desconhecidos = {}
   for (const message of mensagensDoBanco_(60)) {
     const lido = lerMensagem_(message)
+    if (lido.recebido) continue
     if (lido.proof) {
       const { payee, cnpj } = lido.proof
       nomes[normName(payee) + '|' + (cnpj || '')] = payee + ' — ' + (cnpj ? 'CNPJ ' + cnpj : 'pessoa')
@@ -170,8 +172,10 @@ function mensagensEstranhas_(dias) {
 
 function lerMensagem_(message) {
   if (!isAuthenticC6(message.getRawContent())) return { motivo: 'sem a assinatura do banco' }
-  const proof = parseProof(message.getPlainBody())
-  return proof ? { proof } : { motivo: 'texto que o programa não conhece' }
+  const texto = message.getPlainBody()
+  const proof = parseProof(texto)
+  if (proof) return { proof }
+  return isReceived(texto) ? { recebido: true } : { motivo: 'texto que o programa não conhece' }
 }
 
 function sha256Hex_(texto) {

@@ -6,6 +6,7 @@ Três vezes por dia, olha os e-mails de **Pix enviado** do C6 no marcador **Comp
 Só manda para o Corban os Pix feitos para **recebedores cadastrados**. Os outros não saem do seu Gmail.
 De uma pessoa vai só o nome: CPF, chave Pix, agência e conta nunca são enviados.
 Quem decide se dá baixa é o Corban, não este programa.
+O e-mail de **Pix recebido** chega com o mesmo assunto: o programa deixa de lado, sem aviso.
 
 Ele **só lê** o Gmail: não envia, não apaga e não muda nada. Mesmo assim, o Google vai pedir permissão para
 "ler, escrever, enviar e excluir e-mails", porque não oferece uma permissão só de leitura para este tipo de programa.
@@ -37,7 +38,8 @@ No Gmail: o filtro que põe os e-mails do C6 no marcador **Comprovantes** precis
    e clique em **Executar**. O Google pede a autorização.
    Como o programa é seu, aparece o aviso de "app não verificado": clique em **Avançado** e siga para o projeto.
 7. Olhe o **Registro de execução**: ali está quem recebeu Pix nos últimos 60 dias. Nada foi enviado ao Corban.
-   Cadastre em **Recebedores do Pix** só os fornecedores que têm conta a pagar.
+   Cadastre em **Recebedores do Pix** só os fornecedores que têm conta a pagar. De empresa, preencha o **CNPJ**:
+   o banco às vezes encurta o nome.
    Se aparecer "E-mails do C6 que o programa não lê", copie essas linhas e mostre para quem cuida do sistema.
 8. Ainda em **Código.gs**, escolha **rodar** e clique em **Executar** para o primeiro teste. No Ensaio, o aviso chega no Telegram e
    nada é gravado.

@@ -14,10 +14,15 @@ function normName(s) {
   return cleanName(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim()
 }
 
+// The text of the e-mail in one line, without the invisible characters a page may carry.
+function oneLine(body) {
+  return String(body).replace(/[\u200b-\u200d\ufeff\u00ad]/g, '').replace(/\s+/g, ' ')
+}
+
 // The only wording known: "Pix enviado no valor de R$ X, para NAME, CNPJ|CPF NUMBER, em DD/MM/AAAA". Anything else, or a
 // text with two of these, is not read.
 function parseProof(body) {
-  const text = String(body).replace(/[\u200b-\u200d\ufeff\u00ad]/g, '').replace(/\s+/g, ' ')
+  const text = oneLine(body)
   const found = Array.from(text.matchAll(/Pix enviado no valor de R\$ ?(\d{1,3}(?:\.\d{3})*|\d+),(\d{2}), para (.{1,200}?), (?:CNPJ|CPF)(?:\/(?:CNPJ|CPF))?:? ?([0-9Xx*•./ -]{6,20}?), em (\d{2})\/(\d{2})\/(\d{4})(?!\d)/g))
   if (found.length !== 1) return null
   // Whoever sends a Pix writes free text, which the bank may repeat in the e-mail about a Pix received. So the sentence
@@ -34,6 +39,14 @@ function parseProof(body) {
   // Only a full CNPJ is kept; a CPF (masked or not) is dropped here and never leaves.
   const digits = document.replace(/[./ -]/g, '')
   return { kind: 'sent', amount, payee, cnpj: /^\d{14}$/.test(digits) ? digits : null, paid_on: `${year}-${month}-${day}` }
+}
+
+// The bank's e-mail about a Pix received has the same sender and subject, so it is set aside. Only when its first value is
+// the one of that sentence, and never when it speaks of a return: that one must reach the owner.
+function isReceived(body) {
+  const text = oneLine(body)
+  const value = text.indexOf('R$')
+  return value >= 0 && text.slice(0, value).endsWith('Sua empresa recebeu um Pix no valor de ') && !/devol|estorn/i.test(text)
 }
 
 // True when Google itself checked the bank's signature. Only the first "Authentication-Results" written by Google counts:
@@ -56,4 +69,4 @@ function isRegistered(proof, fingerprints, sha256Hex) {
   return fingerprints.has(sha256Hex(`name:${normName(proof.payee)}`)) || (!!proof.cnpj && fingerprints.has(sha256Hex(`cnpj:${proof.cnpj}`)))
 }
 
-if (typeof module !== 'undefined') module.exports = { cleanName, normName, parseProof, isAuthenticC6, isRegistered }
+if (typeof module !== 'undefined') module.exports = { cleanName, normName, parseProof, isReceived, isAuthenticC6, isRegistered }
