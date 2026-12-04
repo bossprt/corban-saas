@@ -16,7 +16,7 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 ## [Unreleased]
 
 ### Segurança: contrato duplicado fora do escopo (04/12/2026)
-- Segurança: em Novo contrato e na importação de contratos, um banco + ADE que já existe só devolve o contrato existente a quem pode vê-lo. Para quem não pode, o sistema recusa com "Já existe um contrato com esse banco e número (ADE). Peça ao gestor para conferir.", sem abrir nem informar o contrato, e nada é duplicado. Migration `20261204120000_direct_proposal_duplicate_scope_v1`; teste `tests/security/direct-proposal-duplicate-scope-contract.sql`.
+- Segurança: em Novo contrato e na importação de contratos, um banco + ADE que já existe só devolve o contrato existente a quem pode vê-lo. Para quem não pode, o sistema recusa com "Já existe um contrato com esse banco e número (ADE). Peça ao gestor para conferir.", sem abrir nem informar o contrato, e nada é duplicado. Migration `20261204121818_direct_proposal_duplicate_scope_v1`; teste `tests/security/direct-proposal-duplicate-scope-contract.sql`.
 
 ### Busca na Bevicred: só tabelas da Bevicred (03/12/2026)
 - Corrigido (dono, primeira busca real na Bevicred): a lista de tabelas de um contrato vindo da Bevicred misturava as tabelas do mesmo banco de outra promotora (mesmo código do banco, comissão diferente). Agora a busca oferece, escolhe sozinha e lembra apenas tabelas da promotora Bevicred; a planilha da Efetiva Mais continua só com as da Efetivamais. A associação "nome da Bevicred -> tabela do Corban" segue como antes: escolhida uma vez, os próximos contratos com o mesmo nome entram direto. Sem mudança no banco.

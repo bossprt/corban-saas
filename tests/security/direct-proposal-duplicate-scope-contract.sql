@@ -1,4 +1,4 @@
--- Contract test for 20261204120000_direct_proposal_duplicate_scope_v1. create_direct_proposal with a bank + ADE that
+-- Contract test for 20261204121818_direct_proposal_duplicate_scope_v1. create_direct_proposal with a bank + ADE that
 -- already exists must hand back the existing contract only to a caller who may see it; for anyone else it refuses with
 -- 'proposal_already_exists' (the same refusal as the broker portal), with no id, and creates nothing.
 -- Profiles: admin of A (sees all), Vendedor (own scope, linked to the seller record seller_v1).
