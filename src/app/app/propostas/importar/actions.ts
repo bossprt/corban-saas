@@ -10,15 +10,17 @@ import { enrichClient } from '@/lib/imports/client-enrich'
 import { parseMoneyInput } from '@/lib/money-input'
 import { reportMove } from '@/lib/imports/report-move'
 import { extractPdfItems } from '@/lib/imports/smart-pdf'
-import { PDF_ERRORS, productKind, suggestAgreementId, tableKind, valorPdfSheet, type ValorProduct } from '@/lib/imports/valor-pdf'
+import { PDF_ERRORS, productHint, productKind, suggestAgreementId, tableKind, valorPdfSheet, type ValorProduct } from '@/lib/imports/valor-pdf'
 import { bevicredSheet, sameBank, type BevicredMeta, type BevicredRow } from '@/lib/imports/bevicred-production'
 import { fetchBevicredProduction } from '@/lib/bevicred.server'
+import { valorSheet } from '@/lib/imports/valor-portal'
+import { fetchValorProduction } from '@/lib/valor-portal.server'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import {
   CONTRACT_LAYOUTS, MAX_CONTRACT_LINES, matchTable, matchTableByCode, normalize, parseContractSheet, tableFitsLayout,
   type ContractLine, type HeaderIssue, type LineIssue,
 } from '@/lib/imports/contract-layout'
-import { todaySP } from '@/lib/dates'
+import { addDaysISO, todaySP } from '@/lib/dates'
 
 type Ctx = Awaited<ReturnType<typeof requireAppContext>>
 
@@ -125,7 +127,20 @@ async function resolve(ctx: Ctx, formData: FormData): Promise<{ result: ImportRe
   let valor: { products: ValorProduct[]; productOfRow: number[] } | null = null
   let meta: BevicredMeta[] = []
   const notices: string[] = []
-  if (layout.api) {
+  if (layout.api === 'valor') {
+    // Banco Valor portal (owner, 04/12/2026): the operations changed in the period, read with the company's portal login.
+    if (!canImportBevicred(ctx.access)) return { result: { ...empty, api: true, error: 'Seu perfil não busca contratos no portal da Valor. Peça ao administrador.' }, resolved: [] }
+    const days = [7, 15, 30].includes(Number(formData.get('days'))) ? Number(formData.get('days')) : 7
+    // Midnight in São Paulo (UTC-3) of the first day of the period.
+    const got = await fetchValorProduction(organization.id, `${addDaysISO(todaySP(), -(days - 1))}T03:00:00Z`)
+    if (!got.configured) return { result: { ...empty, api: true, error: 'Cadastre o acesso ao portal da Valor em Configuração > Banco Valor.' }, resolved: [] }
+    notices.push(...got.errors)
+    if (got.beforeStart && got.startDay) notices.push(`${got.beforeStart} operação(ões) criadas antes de ${got.startDay.split('-').reverse().join('/')} ficaram de fora (Configuração > Banco Valor).`)
+    const sheet = valorSheet(got.ops, layout.bankName)
+    if (sheet.waiting) notices.push(`${sheet.waiting} operação(ões) ainda sem o número do banco (código externo): entram numa próxima busca, quando o portal sincronizar.`)
+    if (sheet.meta.length === 0) return { result: { ...empty, api: true, notices, error: got.errors.length ? 'Não foi possível ler o portal da Valor.' : `O portal da Valor não trouxe contratos com número do banco nos últimos ${days} dias.` }, resolved: [] }
+    rows = sheet.rows; meta = sheet.meta
+  } else if (layout.api) {
     // The search reads the whole company's production with the company credential: checked here, before any call.
     if (!canImportBevicred(ctx.access)) return { result: { ...empty, api: true, error: 'Seu perfil não busca contratos na Bevicred. Peça ao administrador.' }, resolved: [] }
     const days =[7, 15, 30].includes(Number(formData.get('days'))) ? Number(formData.get('days')) : 7
@@ -162,18 +177,21 @@ async function resolve(ctx: Ctx, formData: FormData): Promise<{ result: ImportRe
   if (sheet.lines.length === 0) return { result: { ...result, error: 'A planilha não tem linhas de contrato.' }, resolved: [] }
 
   const cpfs = [...new Set(sheet.lines.map(l => l.cpf).filter(Boolean))]
+  // Bevicred and promoter layouts bring several banks; a bank layout (and the Valor portal) brings one.
+  const multiBank = layout.api === 'bevicred' || !!layout.provider
+  const source = layout.api === 'valor' ? 'no portal da Valor' : 'na Bevicred'
   const [{ data: catalog }, { data: types }, { data: sellers }, { data: stages }, { data: banks }, { data: clients }] = await Promise.all([
     supabase.rpc('proposal_catalog', { p_org: organization.id, p_keep: null }),
     supabase.from('contract_types').select('id,tech_key,organization_id').eq('is_active', true),
     supabase.from('commercial_sellers').select('id,name').eq('is_active', true),
     supabase.from('operational_stages').select('id,canonical_state,sort_order').eq('is_active', true).order('sort_order'),
-    layout.api || layout.provider ? supabase.from('organization_banks').select('id,name,tech_key').eq('is_active', true) : supabase.from('organization_banks').select('id,name,tech_key').eq('name', layout.bankName),
+    multiBank ? supabase.from('organization_banks').select('id,name,tech_key').eq('is_active', true) : supabase.from('organization_banks').select('id,name,tech_key').eq('name', layout.bankName),
     supabase.from('clients').select('id,cpf').in('cpf', cpfs).is('deleted_at', null),
   ])
   type Bank = { id: string; name: string; tech_key: string | null }
   const bankList = (banks ?? []) as Bank[]
   const bank = bankList[0]
-  if (!bank) return { result: { ...result, error: layout.api || layout.provider ? 'A empresa não tem bancos cadastrados.' : `O banco ${layout.bankName} não está cadastrado.` }, resolved: [] }
+  if (!bank) return { result: { ...result, error: multiBank ? 'A empresa não tem bancos cadastrados.' : `O banco ${layout.bankName} não está cadastrado.` }, resolved: [] }
   const bankIdSet = new Set(bankList.map(b => b.id))
   const keyOfBank = (b: Bank) => (b.tech_key ?? b.name).toLowerCase()
 
@@ -200,7 +218,7 @@ async function resolve(ctx: Ctx, formData: FormData): Promise<{ result: ImportRe
     .map(v => [v.id, agreementOfRoute.get(routeOfTable.get(v.product_table_id) ?? '') ?? null]))
   // PDF layouts pick the table among those of the report's agreement.
   const agreementIds = [...new Set([...agreementOfVersion.values()].filter((a): a is string => !!a))]
-  const { data: agreementRows } = layout.pdf && agreementIds.length
+  const { data: agreementRows } = (layout.pdf || layout.api === 'valor') && agreementIds.length
     ? await supabase.from('organization_agreements').select('id,name').in('id', agreementIds)
     : { data: [] }
   const agreementName = new Map(((agreementRows ?? []) as { id: string; name: string }[]).map(a => [a.id, a.name]))
@@ -233,14 +251,14 @@ async function resolve(ctx: Ctx, formData: FormData): Promise<{ result: ImportRe
   const bankKey = keyOfBank(bank)
   const bankKeys = new Set(bankList.map(keyOfBank))
   const knownRows = ((known ?? []) as { external_proposal_number: string; institution_key: string; proposal_id: string }[])
-    .filter(k => layout.api || layout.provider ? bankKeys.has(k.institution_key.toLowerCase()) : k.institution_key.toLowerCase() === bankKey)
+    .filter(k => multiBank ? bankKeys.has(k.institution_key.toLowerCase()) : k.institution_key.toLowerCase() === bankKey)
   const knownAde = new Set(knownRows.map(k => k.external_proposal_number))
   // Promoter layout: the ADE counts as known only in the line's own bank.
   const knownIn = (ade: string, inBanks: Bank[]) => knownRows.find(k => k.external_proposal_number === ade && inBanks.some(b => keyOfBank(b) === k.institution_key.toLowerCase()))
   // The 2tech legacy base holds contracts whose seller payout was already made outside Corban (owner, 27/10/2026): a
   // file line with one of those numbers is left out, so its commission is never calculated again.
   const legacyAde = new Set<string>()
-  if (!layout.api && ades.length) {
+  if (layout.api !== 'bevicred' && ades.length) {
     const [{ data: byAde }, { data: byNumber }] = await Promise.all([
       supabase.from('legacy_contracts').select('ade').in('ade', ades),
       supabase.from('legacy_contracts').select('contract_number').in('contract_number', ades),
@@ -273,8 +291,9 @@ async function resolve(ctx: Ctx, formData: FormData): Promise<{ result: ImportRe
   // partner code -> seller). Read by the server for this company only.
   const productTableOf = new Map(((versionRows ?? []) as { id: string; product_table_id: string }[]).map(v => [v.id, v.product_table_id]))
   const links = { table: new Map<string, string>(), seller: new Map<string, string>() }
+  const linkTable = layout.api === 'valor' ? 'valor_links' : 'bevicred_links'
   if (layout.api) {
-    const { data: linkRows } = await createAdminClient().from('bevicred_links').select('kind,external_key,target_id').eq('organization_id', organization.id)
+    const { data: linkRows } = await createAdminClient().from(linkTable).select('kind,external_key,target_id').eq('organization_id', organization.id)
     for (const l of (linkRows ?? []) as { kind: 'table' | 'seller'; external_key: string; target_id: string }[]) links[l.kind]?.set(l.external_key, l.target_id)
   }
 
@@ -287,7 +306,7 @@ async function resolve(ctx: Ctx, formData: FormData): Promise<{ result: ImportRe
     if (layout.api) {
       const m = meta[line.line - 2]
       r.meta = m
-      const instBanks = bankList.filter(b => sameBank(m.institution, b.name))
+      const instBanks = layout.api === 'valor' ? [bank] : bankList.filter(b => sameBank(m.institution, b.name))
       // Already in Corban: the same ADE in the line's bank (any bank when the bank is not registered).
       const hit = line.ade ? knownRows.find(k => k.external_proposal_number === line.ade
         && (!instBanks.length || instBanks.some(b => keyOfBank(b) === k.institution_key.toLowerCase()))) : undefined
@@ -295,14 +314,17 @@ async function resolve(ctx: Ctx, formData: FormData): Promise<{ result: ImportRe
       // Webservice picks are keyed by ADE: a new contract between the search and the import shifts the line numbers.
       const picked = String(formData.get(`table:${line.ade}`) ?? '')
       if (!hit && (line.stage === 'cancelled' || line.stage === 'rejected')) {
-        r.skip = true; r.messages = [`${m.status} na Bevicred e não está no Corban: não será cadastrado`]
+        r.skip = true; r.messages = [`${m.status} ${source} e não está no Corban: não será cadastrado`]
       } else if (!hit && picked === 'skip') {
         r.skip = true; r.messages = ['Você escolheu não importar esta linha']
       } else if (!hit) {
         if (!instBanks.length) messages.push(`Banco "${m.institution || 'sem nome'}" não está cadastrado no Corban`)
         else {
           const typeId = line.typeKey ? typeByKey.get(line.typeKey) : undefined
-          const bankTables = tableList.filter(t => instBanks.some(b => b.id === t.bankId))
+          // Valor portal: the product names the agreement ("... RIO BRANCO ..."); when exactly one agreement matches,
+          // only its tables are offered.
+          const portalAgreement = layout.api === 'valor' ? suggestAgreementId(productHint(m.operation), agreementChoices) : null
+          const bankTables = tableList.filter(t => instBanks.some(b => b.id === t.bankId) && (!portalAgreement || agreementOfVersion.get(t.versionId) === portalAgreement))
           const linked = m.operationKey ? links.table.get(m.operationKey) : undefined
           const byLink = linked ? bankTables.find(t => productTableOf.get(t.versionId) === linked) : undefined
           const byName = !byLink && m.tableName ? matchTable(m.tableName, bankTables) : 'none'
@@ -318,7 +340,9 @@ async function resolve(ctx: Ctx, formData: FormData): Promise<{ result: ImportRe
           }
           if (t && t !== byLink && m.operationKey) r.learnTable = productTableOf.get(t.versionId)
           if (!t) {
-            if (!options.length) messages.push(`Nenhuma tabela do ${instBanks[0].name} serve para este contrato (tipo e prazo ${line.term ?? '—'}): importe a tabela da Bevicred "${m.operation || m.tableName}"`)
+            if (!options.length) messages.push(layout.api === 'valor'
+              ? `Nenhuma tabela do ${instBanks[0].name} serve para este contrato (tipo e prazo ${line.term ?? '—'}, produto "${m.operation}")`
+              : `Nenhuma tabela do ${instBanks[0].name} serve para este contrato (tipo e prazo ${line.term ?? '—'}): importe a tabela da Bevicred "${m.operation || m.tableName}"`)
             else mustChoose = true
           } else {
             r.versionId = t.versionId; r.tableName = t.name; r.agreementId = agreementOfVersion.get(t.versionId) ?? null
@@ -547,7 +571,8 @@ export async function importContracts(formData: FormData): Promise<ImportResult>
     const seen = new Set<string>()
     const rows = learned.filter(x => { const k = `${x.kind}|${x.external_key}`; if (seen.has(k)) return false; seen.add(k); return true })
       .map(x => ({ ...x, organization_id: organization.id, updated_by: ctx.user.id, updated_at: new Date().toISOString() }))
-    const { error: learnError } = await createAdminClient().from('bevicred_links').upsert(rows, { onConflict: 'organization_id,kind,external_key' })
+    const { error: learnError } = await createAdminClient().from(CONTRACT_LAYOUTS.find(l => l.key === String(formData.get('layout') ?? ''))?.api === 'valor' ? 'valor_links' : 'bevicred_links')
+      .upsert(rows, { onConflict: 'organization_id,kind,external_key' })
     if (learnError) result.notices = [...(result.notices ?? []), 'As escolhas de tabela e vendedor não foram guardadas para a próxima busca.']
   }
   revalidatePath('/app/propostas')

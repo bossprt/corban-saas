@@ -18,7 +18,7 @@ type Pick = { table?: string; seller?: string }
 // The Bevicred layout has no file: "Buscar na Bevicred" reads the company's contracts of the chosen period; a table or
 // seller picked there is remembered, and a line can be left out ("Não importar").
 // "Buscar na Bevicred" on the Esteira opens it with autoBevicred: the Bevicred layout, already searching.
-export function ContractImportClient({ layouts, autoBevicred = false }: { layouts: { key: string; label: string; pdf: boolean; api: boolean; model?: boolean }[]; autoBevicred?: boolean }) {
+export function ContractImportClient({ layouts, autoBevicred = false }: { layouts: { key: string; label: string; pdf: boolean; api: boolean; source?: string; model?: boolean }[]; autoBevicred?: boolean }) {
   const [layout, setLayout] = useState((autoBevicred && layouts.find(l => l.api)?.key) || (layouts[0]?.key ?? ''))
   const [file, setFile] = useState<File | null>(null)
   const [result, setResult] = useState<ImportResult | null>(null)
@@ -28,6 +28,8 @@ export function ContractImportClient({ layouts, autoBevicred = false }: { layout
   const [busy, start] = useTransition()
   const pdf = layouts.find(l => l.key === layout)?.pdf ?? false
   const api = layouts.find(l => l.key === layout)?.api ?? false
+  // The webservice's name on screen: "Bevicred" or "Valor" (the Banco Valor portal).
+  const source = layouts.find(l => l.key === layout)?.source ?? 'Bevicred'
   // A promoter's report has its own columns: the Corban template does not apply.
   const model = layouts.find(l => l.key === layout)?.model ?? true
   const [days, setDays] = useState('7')
@@ -81,7 +83,7 @@ export function ContractImportClient({ layouts, autoBevicred = false }: { layout
           </select>
         </label>
         {api ? (
-          <label className="block flex-1 text-[13px] font-medium text-ink-soft">Período (data de importação na Bevicred)
+          <label className="block flex-1 text-[13px] font-medium text-ink-soft">{source === 'Valor' ? 'Período (operações alteradas no portal da Valor)' : 'Período (data de importação na Bevicred)'}
             <select value={days} onChange={e => { setDays(e.target.value); reset() }} className="field mt-1.5 block w-48">
               <option value="7">Últimos 7 dias</option><option value="15">Últimos 15 dias</option><option value="30">Últimos 30 dias</option>
             </select>
@@ -97,7 +99,7 @@ export function ContractImportClient({ layouts, autoBevicred = false }: { layout
           </a>
         )}
         <Button type="button" disabled={(!file && !api) || busy} onClick={() => send(previewContracts)}>
-          <Upload size={16} aria-hidden />{busy && !done ? (api ? 'Buscando…' : 'Conferindo…') : api ? 'Buscar na Bevicred' : 'Conferir'}
+          <Upload size={16} aria-hidden />{busy && !done ? (api ? 'Buscando…' : 'Conferindo…') : api ? `Buscar na ${source}` : 'Conferir'}
         </Button>
       </div>
 
@@ -156,7 +158,7 @@ export function ContractImportClient({ layouts, autoBevicred = false }: { layout
                           {api && <option value="skip">Não importar esta linha</option>}
                         </select>
                       ) : l.table || '—'}
-                      {l.hint && <span className="mt-1 block text-xs text-muted">Bevicred: {l.hint}</span>}
+                      {l.hint && <span className="mt-1 block text-xs text-muted">{source}: {l.hint}</span>}
                     </td>
                     <td className="num px-3 py-2">{l.term ?? '—'}</td>
                     <td className="num px-3 py-2">{money(l.amount)}</td>

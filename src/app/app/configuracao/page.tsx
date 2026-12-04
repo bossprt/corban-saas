@@ -39,6 +39,8 @@ export default async function ConfigurationPage() {
     ...(membership.role === 'admin'
       ? [['Bevicred', '/app/configuracao/bevicred', 'Credenciais da empresa no webservice da Bevicred.'] as [string, string, string]] : []),
     ...(membership.role === 'admin'
+      ? [['Banco Valor', '/app/configuracao/valor', 'Acesso da empresa ao portal da Valor, para buscar os contratos.'] as [string, string, string]] : []),
+    ...(membership.role === 'admin'
       ? [['Assistente de IA', '/app/configuracao/assistente', 'Quem pode usar o assistente e o limite de créditos de cada um.'] as [string, string, string]] : []),
   ]
   return <section>
