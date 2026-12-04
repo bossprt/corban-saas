@@ -15,6 +15,11 @@ Verificação local sem imprimir valores: `npm run preflight` (ou `npm run prefl
 |---|---|---|---|---|---|
 | `NEXT_PUBLIC_SITE_URL` | `lib/site-origin.ts` (links de convite e de recuperação de senha) | não (é só uma origem) | sim | `https://app.suaempresa.com.br` (sem barra, sem caminho) | o código usa a origem da própria requisição apenas se for do mesmo host; senão o e-mail sai sem redirecionamento e o convidado cai fora do fluxo de criar senha. `npm run preflight` marca BLOCKED em produção |
 
+## Opcionais
+| Variável | Onde | Servidor-only? | Pública? | Exemplo | Se faltar |
+|---|---|---|---|---|---|
+| `TELEGRAM_BOT_TOKEN` | `lib/telegram.server.ts` (aviso da baixa automática por comprovante de Pix) | **SIM** | **NUNCA** | token do robô criado no Telegram (segredo) | nenhum aviso é enviado; os comprovantes são tratados normalmente |
+
 ## Fornecidas pela plataforma
 | Variável | Origem |
 |---|---|
