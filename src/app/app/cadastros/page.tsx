@@ -3,15 +3,16 @@ import { ChevronRight } from 'lucide-react'
 import { Card, PageHeader } from '@/components/ui'
 import { requireAppContext } from '@/lib/appContext'
 import { atLeast, canManageTeam } from '@/lib/rbac'
+import { can } from '@/lib/access'
 import { REGISTRATIONS } from '@/lib/registrations'
 
 // Central de cadastros: every registration of the company in one place (the same entries the side menu lists under "Cadastros").
 export default async function RegistrationsHubPage() {
-  const { membership } = await requireAppContext()
+  const { membership, access } = await requireAppContext()
   if (!atLeast(membership.role, 'supervisor')) {
     return <section><PageHeader title="Cadastros" /><Card className="p-5 text-sm text-ink-soft">Área restrita a supervisão, gerência e administração.</Card></section>
   }
-  const items = REGISTRATIONS.filter(r => !r.teamOnly || canManageTeam(membership.role))
+  const items = REGISTRATIONS.filter(r => (!r.teamOnly || canManageTeam(membership.role)) && (!r.financeOnly || can(access, 'financeiro.view')))
   return (
     <section>
       <PageHeader title="Cadastros" description="Tudo o que a empresa cadastra: bancos, convênios, tabelas, grupos de vendedores, vendedores e equipe." />

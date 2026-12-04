@@ -6,6 +6,7 @@ import { can } from '@/lib/access'
 import { requireAppContext } from '@/lib/appContext'
 import { brl, brlCents, centsToDecimal, dayLabel, toCents, FIN_KIND_LABEL, FIN_SOURCE_LABEL, FIN_STATUS_LABEL } from '@/lib/finance/labels'
 import { entrySearchFilter } from '@/lib/finance/search'
+import { autoSettleLine } from '@/lib/finance/proof-screen'
 import { isUuid } from '@/lib/team'
 import { FinanceTabs } from './FinanceTabs'
 import { NewEntryForm } from './NewEntryForm'
@@ -261,9 +262,10 @@ export default async function CompanyFinancePage({ searchParams }: { searchParam
                               {((events ?? []) as EntryEvent[]).map(ev => (
                                 <li key={ev.id} className="text-ink-soft">
                                   <span className="num text-xs text-muted">{new Date(ev.created_at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })}</span>{' '}
-                                  <span className="font-medium text-ink">{EVENT_LABEL[ev.kind] ?? ev.kind}</span>
+                                  <span className="font-medium text-ink">{ev.kind === 'settled' && autoSettleLine(ev.detail) ? 'Baixado automaticamente' : EVENT_LABEL[ev.kind] ?? ev.kind}</span>
+                                  {ev.kind === 'settled' && autoSettleLine(ev.detail) ? <span className="block pl-4 text-xs">{autoSettleLine(ev.detail)}</span> : null}
                                   {ev.kind === 'edited' && Object.entries(ev.detail ?? {}).map(([k, c]) => FIELD_LABEL[k] && c && typeof c === 'object' ? <span key={k} className="block pl-4 text-xs">{FIELD_LABEL[k]}: {showChange(k, c.from)} → {showChange(k, c.to)}</span> : null)}
-                                  {ev.kind === 'settled' && dv(ev, 'paid') != null && <span className="block pl-4 text-xs">Valor movimentado {brl(String(dv(ev, 'paid')))}{Number(dv(ev, 'interest')) > 0 ? ` · juros e multa ${brl(String(dv(ev, 'interest')))}` : ''}{Number(dv(ev, 'discount')) > 0 ? ` · desconto ${brl(String(dv(ev, 'discount')))}` : ''}{dv(ev, 'remainder') ? ' · restante ficou em aberto' : ''}</span>}
+                                  {ev.kind === 'settled' && dv(ev, 'paid') != null && !autoSettleLine(ev.detail) && <span className="block pl-4 text-xs">Valor movimentado {brl(String(dv(ev, 'paid')))}{Number(dv(ev, 'interest')) > 0 ? ` · juros e multa ${brl(String(dv(ev, 'interest')))}` : ''}{Number(dv(ev, 'discount')) > 0 ? ` · desconto ${brl(String(dv(ev, 'discount')))}` : ''}{dv(ev, 'remainder') ? ' · restante ficou em aberto' : ''}</span>}
                                   {ev.kind === 'created' && dv(ev, 'remainder_of') ? <span className="block pl-4 text-xs">Restante de um pagamento parcial</span> : null}
                                   {ev.kind === 'receipt_added' && dv(ev, 'file') ? <span className="block pl-4 text-xs">{String(dv(ev, 'file'))}</span> : null}
                                   {ev.reason ? <span className="block pl-4 text-xs">Motivo: {ev.reason}</span> : null}
