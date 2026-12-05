@@ -2,8 +2,10 @@ import { Badge, Card, CardHeader, PageHeader } from '@/components/ui'
 import { SubmitButton } from '@/components/SubmitButton'
 import { requireAppContext } from '@/lib/appContext'
 import { getValorPortalCredential, listValorLinks } from '@/lib/valor-portal.server'
+import { getValorAutoStatus } from '@/lib/valor-auto.server'
+import { runCountsText, whenText } from '@/lib/valor-auto-text'
 import { ValorCredentialForm } from './CredentialForm'
-import { forgetValorLink, saveValorStartDay, testValor } from './actions'
+import { forgetValorLink, saveValorStartDay, setValorAuto, testValor } from './actions'
 
 const when = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })
 
@@ -18,7 +20,8 @@ export default async function ValorPortalPage() {
       <Card role="alert" className="p-5 text-sm text-ink-soft">Somente o administrador da empresa acessa o login do portal da Valor.</Card>
     </section>
   )
-  const [credential, links] = await Promise.all([getValorPortalCredential(organization.id), listValorLinks(organization.id)])
+  const [credential, links, auto] = await Promise.all([getValorPortalCredential(organization.id), listValorLinks(organization.id), getValorAutoStatus(organization.id)])
+  const last = auto?.last ?? null
   return (
     <section className="space-y-4">
       <PageHeader title="Banco Valor" description="Acesso desta empresa ao portal da Valor, para buscar os contratos. A senha fica guardada criptografada e nunca aparece de novo." />
@@ -54,6 +57,38 @@ export default async function ValorPortalPage() {
           <p className="mt-3 text-xs text-muted">Ao salvar, o Corban entra no portal e lê a lista de operações para testar. Nada é gravado no portal, nos contratos ou no financeiro.</p>
         </details>
       </Card>
+      {credential && auto && (
+        <Card>
+          <CardHeader title="Busca automática" action={<Badge tone={auto.paused ? 'diverged' : auto.enabled ? 'received' : 'neutral'}>{auto.paused ? 'Pausada' : auto.enabled ? 'Ligada' : 'Desligada'}</Badge>} />
+          <div className="flex flex-wrap items-center gap-3 border-t border-line px-5 py-3 text-sm">
+            <div className="min-w-64 flex-1">
+              <p className="font-semibold text-ink">Buscar na Valor sozinho a cada 3 horas</p>
+              <p className="mt-1 text-xs text-ink-soft">Contratos novos com tabela já ligada entram na Esteira sem vendedor (ou com o vendedor da proposta associada). Contratos que já estão no Corban mudam de etapa como no portal, inclusive Paga. Nunca paga nem libera comissão: o crédito do vendedor continua esperando a comissão do banco conferida. No histórico aparece &quot;Sistema — busca automática&quot;.</p>
+            </div>
+            <form action={setValorAuto}>
+              <input type="hidden" name="enabled" value={auto.enabled ? '0' : '1'} />
+              <SubmitButton pendingText="Salvando..." className={auto.enabled
+                ? 'h-9 rounded-[10px] border border-line px-3 font-medium text-ink-soft hover:bg-surface-muted'
+                : 'h-9 rounded-[10px] bg-brand px-3 font-semibold text-white hover:bg-brand-strong'}>{auto.enabled ? 'Desligar' : 'Ligar'}</SubmitButton>
+            </form>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 border-t border-line px-5 py-3 text-sm">
+            <div className="flex-1">
+              {last ? <>
+                <p><span className="font-semibold text-ink">Última busca:</span> {whenText(last.started_at)} · {last.origin === 'auto' ? 'automática' : 'feita por uma pessoa'}</p>
+                <p className="mt-1 text-xs text-ink-soft">{last.status === 'done' ? runCountsText(last) : last.message ?? 'Não terminou.'}</p>
+              </> : <p className="text-ink-soft">Nenhuma busca ainda.</p>}
+            </div>
+            {last && <Badge tone={last.status === 'done' ? 'received' : 'diverged'}>{last.status === 'done' ? 'Concluída' : last.status === 'abandoned' ? 'Interrompida' : 'Falhou'}</Badge>}
+          </div>
+          {auto.paused && (
+            <div role="alert" className="border-t border-line bg-diverged/5 px-5 py-3 text-sm">
+              <p className="font-semibold text-diverged">Buscas pausadas</p>
+              <p className="mt-1 text-xs text-ink-soft">O portal recusou o e-mail ou a senha duas vezes. As buscas (automática e manual) ficam paradas até você salvar o acesso de novo em &quot;Trocar acesso&quot;, para o portal não bloquear o usuário da empresa.</p>
+            </div>
+          )}
+        </Card>
+      )}
       <Card>
         <CardHeader title="Tabelas da Valor ligadas" />
         <p className="px-5 pt-2 text-[13px] text-ink-soft">A tabela escolhida em Propostas &gt; Importar contratos &gt; Banco Valor (portal) para cada produto e tabela do portal vale para as próximas buscas. Esqueça uma escolha errada e a próxima busca pergunta de novo.</p>

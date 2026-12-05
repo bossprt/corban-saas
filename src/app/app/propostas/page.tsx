@@ -5,6 +5,8 @@ import { can, canImportBevicred, canImportContracts } from '@/lib/access'
 import { requireAppContext } from '@/lib/appContext'
 import { listBevicredCredentials } from '@/lib/bevicred.server'
 import { getValorPortalCredential } from '@/lib/valor-portal.server'
+import { getValorAutoStatus } from '@/lib/valor-auto.server'
+import { nextRunText, runCountsText, whenText } from '@/lib/valor-auto-text'
 import { formatCpf } from '@/lib/cpf'
 import { brlText } from '@/lib/receipts/format'
 import { pipelineFilters } from '@/lib/contracts/listFilters'
@@ -85,6 +87,10 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
   const bevicred = canImportBevicred(access) && (await listBevicredCredentials(organization.id).catch(() => [])).length > 0
   // Same for the Banco Valor portal login (Configuração > Banco Valor): the last 30 days of the portal.
   const valor = canImportBevicred(access) && !!(await getValorPortalCredential(organization.id).catch(() => null))
+  // The Valor 3-hour search (Configuração > Banco Valor): what its last run left waiting for a person, and when it ran.
+  const valorAuto = valor ? await getValorAutoStatus(organization.id).catch(() => null) : null
+  const valorLast = valorAuto?.last ?? null
+  const valorWaiting = valorLast?.status === 'done' ? valorLast.waiting_count : 0
 
   // Links keep the search and the seller filter (tabs, views).
   const href = (patch: Record<string, string>) => {
@@ -110,6 +116,22 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
           {can(access, 'propostas.create') && <ButtonLink href="/app/propostas/nova"><FilePlus2 size={16} aria-hidden />Nova proposta</ButtonLink>}
         </>}
       />
+
+      {valorWaiting > 0 && (
+        <div role="status" className="mb-3 flex flex-wrap items-center gap-3 rounded-[12px] border border-diverged/30 bg-diverged/5 px-4 py-3 text-sm">
+          <Badge tone="diverged">{valorWaiting}</Badge>
+          <p className="min-w-56 flex-1"><span className="font-semibold text-ink">{valorWaiting === 1 ? '1 contrato da Valor esperando você.' : `${valorWaiting} contratos da Valor esperando você.`}</span>{' '}
+            <span className="text-ink-soft">Escolha a tabela de cada um para entrarem na Esteira.</span></p>
+          <ButtonLink href="/app/propostas/importar?valor=1" variant="secondary">Escolher na Valor</ButtonLink>
+        </div>
+      )}
+      {valorAuto?.enabled && (
+        <p className="mb-4 text-[13px] text-ink-soft">
+          {valorAuto.paused ? 'Busca automática na Valor pausada: o portal recusou a senha. O administrador precisa salvar o acesso de novo em Configuração > Banco Valor.'
+            : valorLast ? `Última busca na Valor: ${whenText(valorLast.started_at)}${valorLast.status === 'done' ? ` — ${runCountsText(valorLast)}` : ' — não terminou'}. Próxima por volta das ${nextRunText()}.`
+            : `Busca automática na Valor ligada. Próxima por volta das ${nextRunText()}.`}
+        </p>
+      )}
 
       <PreQueue />
 

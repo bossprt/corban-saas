@@ -11,20 +11,21 @@ import type { ValorOperation } from '@/lib/imports/valor-portal'
 const BASE = (process.env.NODE_ENV !== 'production' && process.env.VALOR_PORTAL_URL_DEV) || 'https://valorfinanciamentos.titan.ceoslab.app'
 const TOKEN_URL = `${BASE}/auth/realms/valorfinanciamentos/protocol/openid-connect/token`
 
-export type ValorPortalCredential = { login_hint: string; import_from: string | null; last_test_at: string | null; last_test_ok: boolean | null; last_test_message: string | null }
+export type ValorPortalCredential = { login_hint: string; import_from: string | null; last_test_at: string | null; last_test_ok: boolean | null; last_test_message: string | null; auto_enabled: boolean; auto_paused_at: string | null }
 
 // The company's login, without the secret. The caller has already checked the user's permission in the company.
 export async function getValorPortalCredential(org: string): Promise<ValorPortalCredential | null> {
   const { data, error } = await createAdminClient().from('valor_portal_credentials')
-    .select('login_hint, import_from, last_test_at, last_test_ok, last_test_message').eq('organization_id', org).maybeSingle()
+    .select('login_hint, import_from, last_test_at, last_test_ok, last_test_message, auto_enabled, auto_paused_at').eq('organization_id', org).maybeSingle()
   if (error) throw new Error('valor_portal_credentials_unavailable')
   return data
 }
 
-type SignIn = { ok: true; token: string } | { ok: false; reason: 'not_configured' | 'rejected' | 'http' | 'network' | 'timeout' }
+type SignIn = { ok: true; token: string } | { ok: false; reason: 'not_configured' | 'paused' | 'rejected' | 'http' | 'network' | 'timeout' }
 
 export const SIGN_IN_TEXT: Record<Exclude<SignIn, { ok: true }>['reason'], string> = {
   not_configured: 'Cadastre o acesso ao portal da Valor em Configuração > Banco Valor.',
+  paused: 'As buscas na Valor estão pausadas: o portal recusou o e-mail ou a senha duas vezes. Salve o acesso de novo em Configuração > Banco Valor.',
   rejected: 'O portal da Valor recusou o e-mail ou a senha. Confira e salve de novo.',
   http: 'O portal da Valor respondeu com erro.',
   network: 'Não foi possível falar com o portal da Valor.',
@@ -34,7 +35,19 @@ export const SIGN_IN_TEXT: Record<Exclude<SignIn, { ok: true }>['reason'], strin
 const failure = (e: unknown): SignIn => ({ ok: false, reason: e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError') ? 'timeout' : 'network' })
 
 // Signs in with the company's login from Vault. Only the access token comes back; nothing else of the answer is kept.
+// Two refusals in a row (from the 3-hour job or a person) pause every search until the login is saved again, so the
+// portal never locks the company's user; a timeout or an unreachable portal does not count.
 async function signIn(org: string): Promise<SignIn> {
+  const s = await signInOnce(org)
+  if (s.ok || s.reason === 'rejected') {
+    await createAdminClient().rpc('valor_portal_record_signin', { p_org: org, p_result: s.ok ? 'ok' : 'rejected' }).then(() => {}, () => {})
+  }
+  return s
+}
+
+async function signInOnce(org: string): Promise<SignIn> {
+  const { data: cred } = await createAdminClient().from('valor_portal_credentials').select('auto_paused_at').eq('organization_id', org).maybeSingle()
+  if (cred?.auto_paused_at) return { ok: false, reason: 'paused' }
   const { data } = await createAdminClient().rpc('valor_portal_credential_secret', { p_org: org })
   const secret = data as { login?: unknown; password?: unknown } | null
   if (typeof secret?.login !== 'string' || typeof secret?.password !== 'string') return { ok: false, reason: 'not_configured' }

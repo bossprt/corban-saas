@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { requireAppContext } from '@/lib/appContext'
 import { testValorPortal } from '@/lib/valor-portal.server'
 import { createAdminClient } from '@/lib/supabaseAdmin'
+import { ensureSystemAccount } from '@/lib/valor-auto.server'
 
 export type ValorCredentialState = { ok?: boolean; message?: string }
 
@@ -47,4 +48,16 @@ export async function forgetValorLink(formData: FormData) {
   if (membership.role !== 'admin' || !key) return
   await createAdminClient().from('valor_links').delete().eq('organization_id', organization.id).eq('kind', 'table').eq('external_key', key)
   revalidatePath('/app/configuracao/valor')
+}
+
+// Turns the 3-hour search on or off (admin only). The first time, the company's system account "Sistema — busca
+// automática" is created (no password; see src/lib/valor-auto.server.ts).
+export async function setValorAuto(formData: FormData) {
+  const { organization, membership, user } = await requireAppContext()
+  if (membership.role !== 'admin') return
+  const on = formData.get('enabled') === '1'
+  if (on && !(await ensureSystemAccount(organization.id))) return
+  await createAdminClient().rpc('valor_auto_set_enabled', { p_actor: user.id, p_org: organization.id, p_enabled: on })
+  revalidatePath('/app/configuracao/valor')
+  revalidatePath('/app/propostas')
 }

@@ -38,8 +38,12 @@ test('Bevicred search (whole company production): admin, manager or scope "all" 
 test('every import entry point checks the import permission on the server', () => {
   const actions = readFileSync('src/app/app/propostas/importar/actions.ts', 'utf8')
   assert.equal((actions.match(/if \(!canImportContracts\(ctx\.access\)\)/g) ?? []).length, 2, 'preview and import')
-  assert.match(actions, /if \(layout\.api\) \{\s*\/\/[^\n]*\n\s*if \(!canImportBevicred\(ctx\.access\)\)/, 'Bevicred search')
-  assert.match(actions, /learned\.length && canImportBevicred\(ctx\.access\)/, 'saving the Bevicred links')
+  // The searches and the writing live in the shared module (also used by the Valor 3-hour job), never a server action file.
+  const lib = readFileSync('src/lib/imports/contract-import.server.ts', 'utf8')
+  assert.ok(!lib.startsWith("'use server'") && lib.startsWith("import 'server-only'"), 'shared module is server-only, not callable')
+  assert.match(lib, /if \(layout\.api\) \{\s*\/\/[^\n]*\n\s*if \(!canImportBevicred\(ctx\.access\)\)/, 'Bevicred search')
+  assert.match(lib, /if \(layout\.api === 'valor'\) \{\s*\/\/[^\n]*\n\s*if \(!canImportBevicred\(ctx\.access\)\)/, 'Valor search')
+  assert.match(lib, /learned\.length && canImportBevicred\(ctx\.access\)/, 'saving the Bevicred links')
   assert.match(readFileSync('src/app/app/propostas/importar/page.tsx', 'utf8'), /if \(!canImportContracts\(access\)\)/)
   assert.match(readFileSync('src/app/api/propostas/importar/modelo/route.ts', 'utf8'), /if \(!canImportContracts\(access\)\)/)
 })
