@@ -1846,3 +1846,33 @@ test('seller linked to an existing team member (supervisor), then unlinked', asy
   await access.getByRole('button', { name: 'Desfazer ligação' }).click()
   await expect(page.getByText('Ligação desfeita. O usuário continua na equipe.')).toBeVisible({ timeout: 30_000 })
 })
+
+// "Pagar" must follow the amount saved by "Alterar" in the same visit (04/12/2026: it kept the old value and offered a
+// partial payment).
+test('company finance: Pagar shows the new amount right after Alterar', async ({ page }, info) => {
+  test.skip(info.project.name === 'mobile', 'one run is enough')
+  const bill = `Valor alterado E2E ${Date.now()}`
+  await page.goto('/app/financeiro/empresa')
+  await page.getByText('+ Novo lançamento').click()
+  await page.getByLabel('Descrição').fill(bill)
+  await page.getByLabel('Conta do plano').selectOption({ label: '4.4 Energia, água e internet' })
+  await page.getByLabel('Valor (R$)').fill('100,00')
+  await page.getByRole('button', { name: 'Registrar' }).click()
+  await expect(page.getByText('Lançamento registrado.')).toBeVisible({ timeout: 30_000 })
+
+  const row = page.getByRole('row').filter({ hasText: bill }).first()
+  await row.getByLabel('Mais ações').click()
+  await row.getByRole('link', { name: 'Alterar' }).click()
+  const edit = page.locator('form').filter({ hasText: `Alterar lançamento · ${bill}` })
+  await edit.getByLabel('Valor (R$)').fill('250,50')
+  await edit.getByLabel('Motivo da alteração').fill('Reajuste do mês')
+  await edit.getByRole('button', { name: 'Salvar' }).click()
+  await expect(page.getByText('Lançamento alterado.')).toBeVisible({ timeout: 30_000 })
+  await expect(row).toContainText('250,50')
+
+  // No reload: the owner clicks "Pagar" on the same screen.
+  await row.locator('summary', { hasText: 'Pagar' }).click()
+  await expect(row.getByLabel('Valor pago')).toHaveValue('250,50')
+  await expect(row.getByText('Pagamento parcial')).toHaveCount(0)
+  if (shots) await page.screenshot({ path: `${shots}/${info.project.name}-pagar-depois-de-alterar.png` })
+})

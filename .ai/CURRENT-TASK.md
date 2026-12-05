@@ -2012,3 +2012,8 @@ Estado antes do handoff:
 **Falta / follow-ups:** UI mostrar `needsReview` do PDF com CTA de mapeamento manual; deteccao de formato `%` tambem no XLSX; OCR/IA para PDF escaneado (exige gate de custo/secret); auditar visibilidade de comissao nas novas paginas de `/app/comercial/*` (as assercoes antigas de `canViewCommission` na pagina principal foram removidas porque a pagina foi reescrita).
 
 **Human Gate:** nenhum. Proximo passo sugerido: revisar e mesclar `feature/smart-import-xls-pdf` em `architecture/corban-os-master-v2`.
+
+## 04/12/2026 — Pagar mostra o valor salvo por Alterar
+
+- Conserto de tela em Contas a pagar e receber (sem migration): o formulário de baixa recomeça quando o valor da conta muda. Detalhe no CHANGELOG.
+- Follow-up: o teste de tela antigo de financeiro (`company finance: bank account...`) não abre "Mais opções" antes de "Como lançar" e falha.
