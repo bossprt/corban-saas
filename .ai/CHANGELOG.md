@@ -17,6 +17,10 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ### Pagar mostra o valor novo depois de Alterar (04/12/2026)
 - Corrigido (visto ao dar baixas em produção): depois de Alterar o valor de uma conta e Salvar, o botão Pagar na mesma tela ainda trazia o valor antigo e anunciava pagamento parcial. Agora o formulário recomeça com o valor salvo. Sem mudança no banco; teste de tela em `tests/e2e/signed-in.spec.ts`.
+### Buscar na Valor pela Esteira e aviso de vendedor mais rígido (04/12/2026)
+- Adicionado (dono): botão "Buscar na Valor" na Esteira, ao lado de "Buscar na Bevicred", para quem importa e com o login do portal cadastrado. Abre a importação já em "Banco Valor (portal)", últimos 30 dias, buscando. Na lista de Layout, as buscas (Bevicred, Valor) vêm primeiro.
+- Mudado (dono: "o corretor seria pelo numero da proposta... CPF pode haver varios proposta" e "mesmo cpf pode haver varios vendedores"): o aviso de vendedor (Associar proposta) só casa por CPF quando o cliente tem um único aviso esperando naquele banco; com dois ou mais, o contrato entra sem esse vendedor e a equipe escolhe. Na busca da Valor, o aviso também casa pelo "Código da operação" do portal (além do código externo).
+- Migration `20261204180000_proposal_seller_links_strict_v2` (troca a função do gatilho e cria `apply_proposal_seller_link_by_code`); teste `tests/security/proposal-seller-links-contract.sql` 14/14.
 
 ### Busca de contratos no portal do Banco Valor (04/12/2026)
 - Adicionado (dono): o portal da Valor (Titan) não exporta planilha, então o Corban lê as operações pela API do próprio portal, com o login da empresa. Configuração > Banco Valor (só Administrador): e-mail e senha do portal guardados no cofre (Vault), com o e-mail mascarado e os botões Testar e Trocar acesso. Propostas > Importar contratos > "Banco Valor (portal)" > "Buscar na Valor" (7, 15 ou 30 dias de operações alteradas) mostra a mesma prévia da Bevicred e nada é gravado sem confirmar.

@@ -4,6 +4,7 @@ import { Badge, ButtonLink, Card, PageHeader, type Tone } from '@/components/ui'
 import { can, canImportBevicred, canImportContracts } from '@/lib/access'
 import { requireAppContext } from '@/lib/appContext'
 import { listBevicredCredentials } from '@/lib/bevicred.server'
+import { getValorPortalCredential } from '@/lib/valor-portal.server'
 import { formatCpf } from '@/lib/cpf'
 import { brlText } from '@/lib/receipts/format'
 import { pipelineFilters } from '@/lib/contracts/listFilters'
@@ -82,6 +83,8 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
   // A company with a Bevicred credential gets the shortcut that opens the contract import already searching Bevicred.
   const canImport = canImportContracts(access)
   const bevicred = canImportBevicred(access) && (await listBevicredCredentials(organization.id).catch(() => [])).length > 0
+  // Same for the Banco Valor portal login (Configuração > Banco Valor): the last 30 days of the portal.
+  const valor = canImportBevicred(access) && !!(await getValorPortalCredential(organization.id).catch(() => null))
 
   // Links keep the search and the seller filter (tabs, views).
   const href = (patch: Record<string, string>) => {
@@ -102,6 +105,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
           {can(access, 'esteira.edit') && (portalPending ?? 0) > 0 && <ButtonLink href="/app/propostas/validacao" variant="secondary">Aguardando validação <span className="num">{portalPending}</span></ButtonLink>}
           {can(access, 'propostas.create') && <ButtonLink href="/app/simulacoes" variant="secondary"><Calculator size={16} aria-hidden />Simular</ButtonLink>}
           {bevicred && <ButtonLink href="/app/propostas/importar?bevicred=1" variant="secondary"><RefreshCw size={16} aria-hidden />Buscar na Bevicred</ButtonLink>}
+          {valor && <ButtonLink href="/app/propostas/importar?valor=1" variant="secondary"><RefreshCw size={16} aria-hidden />Buscar na Valor</ButtonLink>}
           {canImport && <ButtonLink href="/app/propostas/importar" variant="secondary"><FileSpreadsheet size={16} aria-hidden />Importar contratos</ButtonLink>}
           {can(access, 'propostas.create') && <ButtonLink href="/app/propostas/nova"><FilePlus2 size={16} aria-hidden />Nova proposta</ButtonLink>}
         </>}
