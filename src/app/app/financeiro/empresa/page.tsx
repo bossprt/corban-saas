@@ -202,7 +202,8 @@ export default async function CompanyFinancePage({ searchParams }: { searchParam
                           {edit && e.status === 'open' && (
                             <details>
                               <summary className="inline-flex h-8 cursor-pointer items-center rounded-lg bg-brand px-3 text-xs font-semibold text-white">{e.direction === 'in' ? 'Receber' : 'Pagar'}</summary>
-                              <SettleForm action={settleEntry} entryId={e.id} returnTo={back} amountCents={cents(e.amount)} direction={e.direction} manual={e.source === 'manual'}
+                              {/* key: the form starts from the amount; after "Alterar" it starts again (04/12/2026). */}
+                              <SettleForm key={e.amount} action={settleEntry} entryId={e.id} returnTo={back} amountCents={cents(e.amount)} direction={e.direction} manual={e.source === 'manual'}
                                 today={t} defaultBank={defaultBank} bankOptions={bankOptions} />
                             </details>
                           )}
