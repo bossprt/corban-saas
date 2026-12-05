@@ -1,4 +1,4 @@
--- Contract test for 20261009025438_proposal_seller_links_v1 and 20261204180000_proposal_seller_links_strict_v2: an association (bank, ADE or CPF, seller) gives its seller to the
+-- Contract test for 20261009025438_proposal_seller_links_v1 and 20261205040012_proposal_seller_links_strict_v2: an association (bank, ADE or CPF, seller) gives its seller to the
 -- contract that arrives later, over the seller the import brings (owner decision); by ADE, else by CPF for a contract
 -- created after it; used once; an existing contract with the ADE gets the seller at once; an association can be cancelled
 -- with a reason; another company is refused; nobody writes the table directly. One transaction, rolled back.
@@ -68,7 +68,7 @@ insert into seen select 'to_cancel', public.link_proposal_seller((select org fro
 insert into results select 'cancel needs a reason',
   pg_temp.err(format('select public.cancel_proposal_seller_link(%L, %L)', (select (b->>'link_id')::uuid from seen where label = 'to_cancel'), ' ')) like '%cancel_reason_required%';
 select public.cancel_proposal_seller_link((select (b->>'link_id')::uuid from seen where label = 'to_cancel'), 'digitada errada');
--- 20261204180000 (owner, 04/12/2026): the same client with two waiting CPF associations: the system does not guess.
+-- 20261205040012 (owner, 04/12/2026): the same client with two waiting CPF associations: the system does not guess.
 insert into seen select 'cpf_1', public.link_proposal_seller((select org from ids), (select id from made where label = 'bank'), null, '52998224725', null, (select id from made where label = 'seller_b'));
 insert into seen select 'cpf_2', public.link_proposal_seller((select org from ids), (select id from made where label = 'bank'), null, '52998224725', null, (select id from made where label = 'seller_b'));
 insert into made select 'p_amb', (r).proposal_id from (select public.create_direct_proposal((select org from ids), (select id from made where label = 'client'), (select id from made where label = 'version'),
