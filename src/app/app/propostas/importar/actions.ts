@@ -554,7 +554,13 @@ export async function importContracts(formData: FormData): Promise<ImportResult>
     done.created++
     learn()
     // "Associar proposta": the associated seller replaced the spreadsheet's (owner decision, 08/10/2026).
-    const { data: link } = await supabase.from('proposal_seller_links').select('matched_by').eq('proposal_id', row.proposal_id).maybeSingle()
+    let { data: link } = await supabase.from('proposal_seller_links').select('matched_by').eq('proposal_id', row.proposal_id).maybeSingle()
+    // The association may carry the Valor portal's "código da operação" instead of the bank's number (owner, 04/12/2026).
+    const portalId = r.meta && 'portalId' in r.meta ? String((r.meta as { portalId?: unknown }).portalId ?? '') : ''
+    if (!link && portalId) {
+      const { data: applied } = await supabase.rpc('apply_proposal_seller_link_by_code', { p_proposal: row.proposal_id, p_code: portalId })
+      if (applied === true) link = { matched_by: 'ade' }
+    }
     const tail = [...(link ? [`Vendedor da proposta associada (achada pelo ${link.matched_by === 'ade' ? 'nº' : 'CPF'})`] : r.sellerId ? [] : [NO_SELLER]), ...(await enrich(clientId))]
     out.messages = ['Cadastrado', ...tail]
     const initial = l.ade ? 'submitted' : 'digitization_queue'

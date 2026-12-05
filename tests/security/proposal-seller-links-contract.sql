@@ -1,4 +1,4 @@
--- Contract test for 20261009025438_proposal_seller_links_v1: an association (bank, ADE or CPF, seller) gives its seller to the
+-- Contract test for 20261009025438_proposal_seller_links_v1 and 20261205040012_proposal_seller_links_strict_v2: an association (bank, ADE or CPF, seller) gives its seller to the
 -- contract that arrives later, over the seller the import brings (owner decision); by ADE, else by CPF for a contract
 -- created after it; used once; an existing contract with the ADE gets the seller at once; an association can be cancelled
 -- with a reason; another company is refused; nobody writes the table directly. One transaction, rolled back.
@@ -68,6 +68,18 @@ insert into seen select 'to_cancel', public.link_proposal_seller((select org fro
 insert into results select 'cancel needs a reason',
   pg_temp.err(format('select public.cancel_proposal_seller_link(%L, %L)', (select (b->>'link_id')::uuid from seen where label = 'to_cancel'), ' ')) like '%cancel_reason_required%';
 select public.cancel_proposal_seller_link((select (b->>'link_id')::uuid from seen where label = 'to_cancel'), 'digitada errada');
+-- 20261205040012 (owner, 04/12/2026): the same client with two waiting CPF associations: the system does not guess.
+insert into seen select 'cpf_1', public.link_proposal_seller((select org from ids), (select id from made where label = 'bank'), null, '52998224725', null, (select id from made where label = 'seller_b'));
+insert into seen select 'cpf_2', public.link_proposal_seller((select org from ids), (select id from made where label = 'bank'), null, '52998224725', null, (select id from made where label = 'seller_b'));
+insert into made select 'p_amb', (r).proposal_id from (select public.create_direct_proposal((select org from ids), (select id from made where label = 'client'), (select id from made where label = 'version'),
+  (select id from made where label = 'seller_a'), 13000::numeric, 13000::numeric, null::numeric, 84, null, 'digitization_queue', (select novo from ids), null::jsonb) r) x;
+-- An association typed with another number of the operation (the portal's code): the import applies it after creating.
+insert into seen select 'code', public.link_proposal_seller((select org from ids), (select id from made where label = 'bank'), 'PORTAL-77', '52998224725', null, (select id from made where label = 'seller_b'));
+insert into made select 'p_code', (r).proposal_id from (select public.create_direct_proposal((select org from ids), (select id from made where label = 'client'), (select id from made where label = 'version'),
+  (select id from made where label = 'seller_a'), 14000::numeric, 14000::numeric, null::numeric, 84, 'ASSOC-20', 'submitted', (select novo from ids), null::jsonb) r) x;
+insert into seen select 'code_unknown', to_jsonb(public.apply_proposal_seller_link_by_code((select id from made where label = 'p_code'), 'PORTAL-00'));
+insert into seen select 'code_hit', to_jsonb(public.apply_proposal_seller_link_by_code((select id from made where label = 'p_code'), 'portal-77'));
+insert into seen select 'code_again', to_jsonb(public.apply_proposal_seller_link_by_code((select id from made where label = 'p_code'), 'PORTAL-77'));
 reset role;
 set constraints all immediate;
 
@@ -86,6 +98,17 @@ insert into results select 'the commission follows the associated seller (when c
   coalesce((select seller_id = (select id from made where label = 'seller_b') from public.proposal_commission_calcs where proposal_id = (select id from made where label = 'p_ade') and status = 'active'), true);
 insert into results select 'the cancelled association stays, with reason',
   (select status = 'cancelled' and cancel_reason = 'digitada errada' from public.proposal_seller_links where id = (select (b->>'link_id')::uuid from seen where label = 'to_cancel'));
+insert into results select 'two CPF associations of the client: no guess, both keep waiting',
+  (select seller_id = (select id from made where label = 'seller_a') from public.proposals_v2 where id = (select id from made where label = 'p_amb'))
+  and (select count(*) = 2 from public.proposal_seller_links where id in (select (b->>'link_id')::uuid from seen where label in ('cpf_1', 'cpf_2')) and status = 'waiting');
+insert into results select 'another number of the operation: nothing at insert (CPF ambiguous), applied by the code',
+  (select b = 'false'::jsonb from seen where label = 'code_unknown') and (select b = 'true'::jsonb from seen where label = 'code_hit')
+  and (select seller_id = (select id from made where label = 'seller_b') from public.proposals_v2 where id = (select id from made where label = 'p_code'))
+  and (select status = 'used' and matched_by = 'ade' and proposal_id = (select id from made where label = 'p_code') from public.proposal_seller_links where id = (select (b->>'link_id')::uuid from seen where label = 'code'));
+insert into results select 'the code applies once', (select b = 'false'::jsonb from seen where label = 'code_again');
+select pg_temp.act_as(gen_random_uuid());
+insert into results select 'the code is refused to someone outside the company',
+  pg_temp.err(format('select public.apply_proposal_seller_link_by_code(%L, %L)', (select id from made where label = 'p_code'), 'X')) like '%not_authorized%';
 
 select check_name, ok from results order by ok, check_name;
 do $$ begin

@@ -17,9 +17,11 @@ type Pick = { table?: string; seller?: string }
 // A PDF layout names no table: each line lists the tables that fit and the owner picks one (and the seller).
 // The Bevicred layout has no file: "Buscar na Bevicred" reads the company's contracts of the chosen period; a table or
 // seller picked there is remembered, and a line can be left out ("Não importar").
-// "Buscar na Bevicred" on the Esteira opens it with autoBevicred: the Bevicred layout, already searching.
-export function ContractImportClient({ layouts, autoBevicred = false }: { layouts: { key: string; label: string; pdf: boolean; api: boolean; source?: string; model?: boolean }[]; autoBevicred?: boolean }) {
-  const [layout, setLayout] = useState((autoBevicred && layouts.find(l => l.api)?.key) || (layouts[0]?.key ?? ''))
+// "Buscar na Bevicred" / "Buscar na Valor" on the Esteira open it with `auto`: that search's layout, already searching
+// (the Valor portal over the last 30 days).
+export function ContractImportClient({ layouts, auto }: { layouts: { key: string; label: string; pdf: boolean; api: boolean; source?: string; model?: boolean }[]; auto?: 'bevicred' | 'valor' }) {
+  const autoKey = auto ? layouts.find(l => l.api && l.source === (auto === 'valor' ? 'Valor' : 'Bevicred'))?.key : undefined
+  const [layout, setLayout] = useState(autoKey || (layouts[0]?.key ?? ''))
   const [file, setFile] = useState<File | null>(null)
   const [result, setResult] = useState<ImportResult | null>(null)
   const [picks, setPicks] = useState<Record<number, Pick>>({})
@@ -32,7 +34,7 @@ export function ContractImportClient({ layouts, autoBevicred = false }: { layout
   const source = layouts.find(l => l.key === layout)?.source ?? 'Bevicred'
   // A promoter's report has its own columns: the Corban template does not apply.
   const model = layouts.find(l => l.key === layout)?.model ?? true
-  const [days, setDays] = useState('7')
+  const [days, setDays] = useState(autoKey && auto === 'valor' ? '30' : '7')
 
   const send = (action: typeof previewContracts) => start(async () => {
     if (!file && !api) return
@@ -59,7 +61,7 @@ export function ContractImportClient({ layouts, autoBevicred = false }: { layout
   })
   const started = useRef(false)
   useEffect(() => {
-    if (autoBevicred && api && !started.current) { started.current = true; send(previewContracts) }
+    if (autoKey && api && !started.current) { started.current = true; send(previewContracts) }
   })
   const pick = (line: number, p: Pick) => setPicks(prev => ({ ...prev, [line]: { ...prev[line], ...p } }))
   const reset = () => { setResult(null); setPicks({}); setAgreementOf({}) }
