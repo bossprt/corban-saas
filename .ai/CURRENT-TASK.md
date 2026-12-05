@@ -2018,3 +2018,9 @@ Estado antes do handoff:
 
 - Conserto de tela em Contas a pagar e receber (sem migration): o formulário de baixa recomeça quando o valor da conta muda. Detalhe no CHANGELOG.
 - Follow-up: o teste de tela antigo de financeiro (`company finance: bank account...`) não abre "Mais opções" antes de "Como lançar" e falha.
+
+## 05/12/2026 — Busca automática na Valor a cada 3 horas
+
+- Branch `feat/valor-auto-search`. Conta interna por empresa (ADR-0077), Vercel Cron `0 */3 * * *` em `/api/cron/valor`, tela em Configuração > Banco Valor e aviso na Esteira. Detalhe no CHANGELOG.
+- Testado no banco local com portal falso: contrato novo entrou sem vendedor (criado pelo sistema), linha sem tabela ficou esperando, contrato foi para Paga com histórico "Sistema — busca automática", duas recusas pausaram, busca manual e automática não rodam juntas, conta recusada fora da busca e por senha. Contrato SQL 42/42, unitários 350/350, tsc limpo.
+- **Antes de publicar (Human Gate):** gerar `CRON_SECRET` na Vercel (sem imprimir), aplicar a migration em produção e renomear o arquivo para a versão aplicada (md5), merge, conferir em produção e o custo da Vercel na fatura seguinte.

@@ -106,6 +106,8 @@ insert into results select 'admin cannot switch it on directly',
   pg_temp.err(format('select public.valor_auto_set_enabled(null, %L, true)', org_a)) like '%permission denied%' from ids;
 insert into results select 'admin cannot record a sign-in',
   pg_temp.err(format('select public.valor_portal_record_signin(%L, %L)', org_a, 'ok')) like '%permission denied%' from ids;
+insert into results select 'admin cannot read the system account',
+  pg_temp.err(format('select public.valor_auto_account(%L)', org_a)) like '%permission denied%' from ids;
 
 -- Move only from the state the search saw (a contract created by the administrator, as on the screen).
 reset role;

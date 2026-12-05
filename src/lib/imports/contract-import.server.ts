@@ -145,7 +145,7 @@ export async function resolveContracts(ctx: Ctx, formData: FormData): Promise<{ 
     if (got.beforeStart && got.startDay) notices.push(`${got.beforeStart} operação(ões) criadas antes de ${got.startDay.split('-').reverse().join('/')} ficaram de fora (Configuração > Banco Valor).`)
     const sheet = valorSheet(got.ops, layout.bankName)
     if (sheet.waiting) notices.push(`${sheet.waiting} operação(ões) ainda sem o número do banco (código externo): entram numa próxima busca, quando o portal sincronizar.`)
-    if (sheet.meta.length === 0) return { result: { ...empty, api: true, notices, error: got.errors.length ? 'Não foi possível ler o portal da Valor.' : `O portal da Valor não trouxe contratos com número do banco nos últimos ${days} dias.` }, resolved: [] }
+    if (sheet.meta.length === 0) return { result: { ...empty, api: true, notices: notices.filter(n => !got.errors.includes(n)), error: got.errors.length ? got.errors.join(' ') : `O portal da Valor não trouxe contratos com número do banco nos últimos ${days} dias.` }, resolved: [] }
     rows = sheet.rows; meta = sheet.meta
   } else if (layout.api) {
     // The search reads the whole company's production with the company credential: checked here, before any call.
