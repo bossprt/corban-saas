@@ -2030,6 +2030,6 @@ Estado antes do handoff:
 
 - Branch `feat/menu-ordem`, sem migration. Dono: "para mim estão fora de ordem"; proposta revisada por três revisores de IA (operação, desenho de telas, cético; notas 8,5 / 8 / 7) e aprovada pelo dono.
 - Menu: Hoje · Vendas · Esteira · Contratos · Clientes · Financeiro · Repasse · Metas · Visão geral · Relatórios · (linha) · Cadastros · Configurações. Barra do celular sem mudança. Portal do corretor sem mudança.
-- Esteira: Buscar na Valor · Buscar na Bevicred · Importar contratos | Simular (discreto) · Nova proposta (único botão cheio). No celular só Nova proposta + "Mais" com o resto.
-- Linha da busca automática mostra também "N já estavam no Corban" e "falhou" (com o motivo) em vez de zeros quando a busca não termina.
+- Esteira: Buscar na Valor · Buscar na Bevicred · Importar contratos | Simular (discreto) · Nova proposta (único botão cheio). No celular: Nova proposta, Simular e "⋯" com os botões do banco. Fotos revisadas de novo pelos três revisores.
+- Linha da busca automática curta, sem zeros ("Busca na Valor: hoje, 00:00 · 2 já no Corban · próxima 03:00"); se não terminou, "falhou (veja em Configuração > Banco Valor)".
 - Conferido no banco local com fotos (computador e celular); unitários 351/351, tsc limpo; dados de teste apagados.

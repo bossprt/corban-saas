@@ -99,7 +99,6 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
     ...(bevicred ? [{ href: '/app/propostas/importar?bevicred=1', label: 'Buscar na Bevicred', icon: <RefreshCw size={16} aria-hidden /> }] : []),
     ...(canImport ? [{ href: '/app/propostas/importar', label: 'Importar contratos', icon: <FileSpreadsheet size={16} aria-hidden /> }] : []),
   ]
-  const phoneMore = [...bringLinks, ...(canCreate ? [{ href: '/app/simulacoes', label: 'Simular', icon: <Calculator size={16} aria-hidden /> }] : [])]
 
   // Links keep the search and the seller filter (tabs, views).
   const href = (patch: Record<string, string>) => {
@@ -119,16 +118,16 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
         actions={<>
           {can(access, 'esteira.edit') && (portalPending ?? 0) > 0 && <ButtonLink href="/app/propostas/validacao" variant="secondary">Aguardando validação <span className="num">{portalPending}</span></ButtonLink>}
           {/* Two groups (owner, 06/12/2026): bring from the bank, then the new sale with Nova proposta as the only filled button.
-              On the phone only Nova proposta shows; the rest sit under "Mais". */}
+              On the phone: Nova proposta, Simular and a "⋯" with the bank buttons (only when there is one). */}
           {bringLinks.length > 0 && <span className="hidden flex-wrap items-center gap-2 md:flex">{bringLinks.map(l => <ButtonLink key={l.href} href={l.href} variant="secondary">{l.icon}{l.label}</ButtonLink>)}</span>}
           {bringLinks.length > 0 && canCreate && <span aria-hidden className="mx-1 hidden h-6 w-px bg-line md:block" />}
-          {canCreate && <span className="hidden md:inline-flex"><ButtonLink href="/app/simulacoes" variant="ghost"><Calculator size={16} aria-hidden />Simular</ButtonLink></span>}
-          {canCreate && <ButtonLink href="/app/propostas/nova"><FilePlus2 size={16} aria-hidden />Nova proposta</ButtonLink>}
-          {phoneMore.length > 0 && (
-            <details className="relative md:hidden">
-              <summary className="inline-flex h-10 cursor-pointer list-none items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 text-sm font-medium text-ink [&::-webkit-details-marker]:hidden"><MoreHorizontal size={16} aria-hidden />Mais</summary>
+          {canCreate && <span className="order-2 inline-flex md:order-none"><ButtonLink href="/app/simulacoes" variant="ghost"><Calculator size={16} aria-hidden />Simular</ButtonLink></span>}
+          {canCreate && <span className="order-1 inline-flex md:order-none"><ButtonLink href="/app/propostas/nova"><FilePlus2 size={16} aria-hidden />Nova proposta</ButtonLink></span>}
+          {bringLinks.length > 0 && (
+            <details className="relative order-3 md:hidden">
+              <summary aria-label="Trazer do banco" title="Trazer do banco" className="inline-flex size-10 cursor-pointer list-none items-center justify-center rounded-lg border border-line-strong bg-surface text-ink [&::-webkit-details-marker]:hidden"><MoreHorizontal size={18} aria-hidden /></summary>
               <ul className="absolute right-0 z-20 mt-1 flex min-w-52 flex-col rounded-lg border border-line bg-surface p-1 shadow-lg">
-                {phoneMore.map(l => <li key={l.href}><Link href={l.href} className="flex min-h-11 items-center gap-2 rounded-md px-3 text-sm text-ink hover:bg-surface-muted">{l.icon}{l.label}</Link></li>)}
+                {bringLinks.map(l => <li key={l.href}><Link href={l.href} className="flex min-h-11 items-center gap-2 rounded-md px-3 text-sm text-ink hover:bg-surface-muted">{l.icon}{l.label}</Link></li>)}
               </ul>
             </details>
           )}
@@ -146,7 +145,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
       {valorAuto?.enabled && (
         <p className="mb-4 text-[13px] text-ink-soft">
           {valorAuto.paused ? 'Busca automática na Valor pausada: o portal recusou a senha. O administrador precisa salvar o acesso de novo em Configuração > Banco Valor.'
-            : valorLast ? `${lastRunText(valorLast)} Próxima por volta das ${nextRunText()}.`
+            : valorLast ? lastRunText(valorLast, nextRunText())
             : `Busca automática na Valor ligada. Próxima por volta das ${nextRunText()}.`}
         </p>
       )}

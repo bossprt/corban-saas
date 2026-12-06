@@ -24,12 +24,14 @@ test('valor auto: when', () => {
   assert.equal(whenText('2026-12-02T12:00:00Z', now), '02/12, 09:00')
 })
 
-test('valor auto: last run line never hides a failure behind zeros', () => {
+test('valor auto: short last run line, zeros hidden, never hides a failure', () => {
   const now = new Date('2026-12-06T03:05:00Z')
   const r = { origin: 'auto', started_at: '2026-12-06T03:00:00Z', finished_at: null, created_count: 0, moved_count: 0, existed_count: 2, waiting_count: 0, failed_count: 0, message: null }
-  assert.equal(lastRunText({ ...r, status: 'done' }, now), 'Última busca na Valor: hoje, 00:00 — 0 contratos novos · 0 mudaram de etapa · 2 já estavam no Corban.')
-  assert.equal(lastRunText({ ...r, status: 'failed', message: 'O portal da Valor recusou o e-mail ou a senha. Confira e salve de novo.' }, now),
-    'Última busca na Valor: hoje, 00:00 — falhou: O portal da Valor recusou o e-mail ou a senha. Confira e salve de novo.')
-  assert.equal(lastRunText({ ...r, status: 'abandoned' }, now), 'Última busca na Valor: hoje, 00:00 — falhou. Interrompida antes de terminar.')
-  assert.equal(lastRunText({ ...r, status: 'running' }, now), 'Busca na Valor rodando agora (começou hoje, 00:00).')
+  assert.equal(lastRunText({ ...r, status: 'done' }, '03:00', now), 'Busca na Valor: hoje, 00:00 · 2 já no Corban · próxima 03:00')
+  assert.equal(lastRunText({ ...r, status: 'done', existed_count: 0 }, '03:00', now), 'Busca na Valor: hoje, 00:00 · nada novo · próxima 03:00')
+  assert.equal(lastRunText({ ...r, status: 'done', created_count: 1, moved_count: 2, waiting_count: 1 }, '03:00', now),
+    'Busca na Valor: hoje, 00:00 · 1 novo · 2 mudaram de etapa · 2 já no Corban · 1 esperando você · próxima 03:00')
+  const failed = 'Busca na Valor: hoje, 00:00 · falhou (veja em Configuração > Banco Valor) · próxima 03:00'
+  assert.equal(lastRunText({ ...r, status: 'failed', message: 'O portal da Valor recusou o e-mail ou a senha.' }, '03:00', now), failed)
+  assert.equal(lastRunText({ ...r, status: 'abandoned' }, '03:00', now), failed)
 })

@@ -29,15 +29,22 @@ export function runCountsText(r: RunSummary): string {
   return parts.join(' · ')
 }
 
-// The job runs at 00, 03, ..., 21 h UTC, which is the same hours in São Paulo (UTC-3).
-// The whole line about the last run: the counts when it finished, otherwise that it failed (never zeros that hide an error).
-export function lastRunText(r: RunSummary, now = new Date()): string {
+// The short line on the Esteira: when it ran, only the counts that are not zero, and the next run. A run that did not
+// finish says "falhou" (never zeros that hide an error); the reason stays in Configuração > Banco Valor.
+export function lastRunText(r: RunSummary, next: string, now = new Date()): string {
   const when = whenText(r.started_at, now)
-  if (r.status === 'done') return `Última busca na Valor: ${when} — ${runCountsText(r)}.`
-  if (r.status === 'running') return `Busca na Valor rodando agora (começou ${when}).`
-  return `Última busca na Valor: ${when} — falhou${r.status === 'failed' && r.message ? `: ${r.message.replace(/\.+$/, '')}` : '. Interrompida antes de terminar'}.`
+  if (r.status !== 'done') return `Busca na Valor: ${when} · falhou (veja em Configuração > Banco Valor) · próxima ${next}`
+  const parts = [
+    r.created_count ? plural(r.created_count, 'novo', 'novos') : '',
+    r.moved_count ? plural(r.moved_count, 'mudou de etapa', 'mudaram de etapa') : '',
+    r.existed_count ? `${r.existed_count} já no Corban` : '',
+    r.waiting_count ? `${r.waiting_count} esperando você` : '',
+    r.failed_count ? plural(r.failed_count, 'não gravou', 'não gravaram') : '',
+  ].filter(Boolean)
+  return `Busca na Valor: ${when} · ${parts.length ? parts.join(' · ') : 'nada novo'} · próxima ${next}`
 }
 
+// The job runs at 00, 03, ..., 21 h UTC, which is the same hours in São Paulo (UTC-3).
 export function nextRunText(now = new Date()): string {
   const h = (now.getUTCHours() + 21) % 24
   const next = (Math.floor(h / 3) + 1) * 3 % 24
