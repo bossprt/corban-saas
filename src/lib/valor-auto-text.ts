@@ -2,7 +2,7 @@
 
 export type RunSummary = {
   status: string; origin: string; started_at: string; finished_at: string | null
-  created_count: number; moved_count: number; waiting_count: number; failed_count: number; message: string | null
+  created_count: number; moved_count: number; existed_count: number; waiting_count: number; failed_count: number; message: string | null
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
@@ -22,9 +22,26 @@ export function runCountsText(r: RunSummary): string {
     plural(r.created_count, 'contrato novo', 'contratos novos'),
     plural(r.moved_count, 'mudou de etapa', 'mudaram de etapa'),
   ]
+  // Contracts the portal had that were already in Corban at the same stage (nothing to do).
+  if (r.existed_count) parts.push(plural(r.existed_count, 'já estava no Corban', 'já estavam no Corban'))
   if (r.waiting_count) parts.push(`${r.waiting_count} esperando você`)
   if (r.failed_count) parts.push(plural(r.failed_count, 'não gravou', 'não gravaram'))
   return parts.join(' · ')
+}
+
+// The short line on the Esteira: when it ran, only the counts that are not zero, and the next run. A run that did not
+// finish says "falhou" (never zeros that hide an error); the reason stays in Configuração > Banco Valor.
+export function lastRunText(r: RunSummary, next: string, now = new Date()): string {
+  const when = whenText(r.started_at, now)
+  if (r.status !== 'done') return `Busca na Valor: ${when} · falhou (veja em Configuração > Banco Valor) · próxima ${next}`
+  const parts = [
+    r.created_count ? plural(r.created_count, 'novo', 'novos') : '',
+    r.moved_count ? plural(r.moved_count, 'mudou de etapa', 'mudaram de etapa') : '',
+    r.existed_count ? `${r.existed_count} já no Corban` : '',
+    r.waiting_count ? `${r.waiting_count} esperando você` : '',
+    r.failed_count ? plural(r.failed_count, 'não gravou', 'não gravaram') : '',
+  ].filter(Boolean)
+  return `Busca na Valor: ${when} · ${parts.length ? parts.join(' · ') : 'nada novo'} · próxima ${next}`
 }
 
 // The job runs at 00, 03, ..., 21 h UTC, which is the same hours in São Paulo (UTC-3).

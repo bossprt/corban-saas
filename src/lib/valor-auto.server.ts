@@ -161,7 +161,7 @@ export async function ensureSystemAccount(org: string): Promise<boolean> {
 
 export type ValorAutoStatus = {
   enabled: boolean; paused: boolean
-  last: { status: string; origin: string; started_at: string; finished_at: string | null; created_count: number; moved_count: number; waiting_count: number; failed_count: number; message: string | null } | null
+  last: { status: string; origin: string; started_at: string; finished_at: string | null; created_count: number; moved_count: number; existed_count: number; waiting_count: number; failed_count: number; message: string | null } | null
 }
 
 // What the screens show (the caller has already checked the user's permission in the company).
@@ -170,7 +170,7 @@ export async function getValorAutoStatus(org: string): Promise<ValorAutoStatus |
   const { data: cred } = await admin.from('valor_portal_credentials').select('auto_enabled, auto_paused_at').eq('organization_id', org).maybeSingle()
   if (!cred) return null
   const { data: last } = await admin.from('valor_auto_runs')
-    .select('status, origin, started_at, finished_at, created_count, moved_count, waiting_count, failed_count, message')
+    .select('status, origin, started_at, finished_at, created_count, moved_count, existed_count, waiting_count, failed_count, message')
     .eq('organization_id', org).neq('status', 'running').order('started_at', { ascending: false }).limit(1).maybeSingle()
   return { enabled: !!cred.auto_enabled, paused: !!cred.auto_paused_at, last: last ?? null }
 }

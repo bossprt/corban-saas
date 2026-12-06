@@ -23,21 +23,22 @@ import { AssistantPanel } from '@/components/shell/AssistantPanel'
 // `module`: the item appears only while that module is on for the company (plan).
 const NAV: (NavItem & { show?: (role: string) => boolean; module?: string; perm?: Permission })[] = [
   { key: 'hoje', href: '/app/hoje', label: 'Hoje', sections: ['/app/atencao', '/app/operacao'] },
-  { key: 'dashboard', href: '/app', label: 'Visão geral' },
-  { key: 'clientes', href: '/app/clientes', label: 'Clientes', module: 'clientes' },
+  // Order follows the work and the money (owner, 06/11 and 06/12/2026, after a review by three AI reviewers): sale →
+  // pipeline → contract, then the client lookup, commission received → payout → goals, then the overviews, then setup.
   // Sales CRM (V2): campaigns, queue and the team's board.
   { key: 'vendas', href: '/app/crm', label: 'Vendas', module: 'leads', perm: 'leads.view' },
   { key: 'esteira', href: '/app/propostas', label: 'Esteira', module: 'esteira' },
   // Contract search with the commission of each one (part C1).
   { key: 'contratos', href: '/app/contratos', label: 'Contratos', module: 'esteira' },
+  { key: 'clientes', href: '/app/clientes', label: 'Clientes', module: 'clientes' },
   { key: 'financeiro', href: '/app/financeiro', label: 'Financeiro', module: 'financeiro', perm: 'financeiro.view' },
   // Everyone may have a payout account (their own statement); finance sees all accounts on the same screen.
   { key: 'repasse', href: '/app/repasse', label: 'Repasse', module: 'repasse' },
-  // Order follows the money (owner, 06/11/2026): sale → pipeline → contract → commission received → payout, then goals.
   { key: 'metas', href: '/app/metas', label: 'Metas' },
+  { key: 'dashboard', href: '/app', label: 'Visão geral' },
+  { key: 'relatorios', href: '/app/relatorios', label: 'Relatórios', module: 'relatorios' },
   // Everything the company registers (banks, tables, seller groups, sellers, team...) under one item; clients stay separate.
   { key: 'comercial', href: '/app/cadastros', label: 'Cadastros', show: r => atLeast(r, 'supervisor'), module: 'comercial', sections: REGISTRATION_SECTIONS },
-  { key: 'relatorios', href: '/app/relatorios', label: 'Relatórios', module: 'relatorios' },
   { key: 'configuracoes', href: '/app/configuracao', label: 'Configurações', show: canManageTeam },
 ]
 
@@ -79,8 +80,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     supabase.rpc('ai_assistant_my_status', { p_org: organization.id }),
   ])
   const isAdmin = membership.role === 'admin'
-  const items: NavItem[] = portal ? PORTAL_NAV : NAV.filter(n => (!n.show || n.show(membership.role)) && (!n.module || modules.has(n.module)) && (!n.perm || can(access, n.perm))).map(({ key, href, label, sections }) => ({
-    key, href, label, sections,
+  const shown = NAV.filter(n => (!n.show || n.show(membership.role)) && (!n.module || modules.has(n.module)) && (!n.perm || can(access, n.perm)))
+  // A line above the first setup item (Cadastros or Configurações) separates setup from the daily work.
+  const firstSetup = shown.find(n => n.key === 'comercial' || n.key === 'configuracoes')?.key
+  const items: NavItem[] = portal ? PORTAL_NAV : shown.map(({ key, href, label, sections }) => ({
+    key, href, label, sections, ...(key === firstSetup ? { divider: true } : {}),
     ...(key === 'comercial' ? { children: REGISTRATIONS.filter(r => !r.teamOnly || canManageTeam(membership.role)).map(r => ({ href: r.href, label: r.label })) } : {}),
     ...(key === 'financeiro' ? { children: FINANCE_PAGES } : {}),
     ...(key === 'vendas' ? { children: SALES_PAGES } : {}),

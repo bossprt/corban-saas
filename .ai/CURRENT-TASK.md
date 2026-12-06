@@ -2024,3 +2024,12 @@ Estado antes do handoff:
 - Branch `feat/valor-auto-search`. Conta interna por empresa (ADR-0077), Vercel Cron `0 */3 * * *` em `/api/cron/valor`, tela em Configuração > Banco Valor e aviso na Esteira. Detalhe no CHANGELOG.
 - Testado no banco local com portal falso: contrato novo entrou sem vendedor (criado pelo sistema), linha sem tabela ficou esperando, contrato foi para Paga com histórico "Sistema — busca automática", duas recusas pausaram, busca manual e automática não rodam juntas, conta recusada fora da busca e por senha. Contrato SQL 42/42, unitários 350/350, tsc limpo.
 - **Antes de publicar (Human Gate):** gerar `CRON_SECRET` na Vercel (sem imprimir), aplicar a migration em produção e renomear o arquivo para a versão aplicada (md5), merge, conferir em produção e o custo da Vercel na fatura seguinte.
+- 06/12: publicado. `CRON_SECRET` salvo pelo dono na Vercel; migration aplicada como `20261206013457` (md5 ok); PR #240 mergeado. Dono ligou na Smart; 1a busca automática 06/12 00:00 concluída (0 novos, 0 movidos, 2 já estavam no Corban). Falta: custo da Vercel na fatura seguinte.
+
+## 06/12/2026 — Ordem do menu e dos botões da Esteira
+
+- Branch `feat/menu-ordem`, sem migration. Dono: "para mim estão fora de ordem"; proposta revisada por três revisores de IA (operação, desenho de telas, cético; notas 8,5 / 8 / 7) e aprovada pelo dono.
+- Menu: Hoje · Vendas · Esteira · Contratos · Clientes · Financeiro · Repasse · Metas · Visão geral · Relatórios · (linha) · Cadastros · Configurações. Barra do celular sem mudança. Portal do corretor sem mudança.
+- Esteira: Buscar na Valor · Buscar na Bevicred · Importar contratos | Simular (discreto) · Nova proposta (único botão cheio). No celular: Nova proposta, Simular e "⋯" com os botões do banco. Fotos revisadas de novo pelos três revisores.
+- Linha da busca automática curta, sem zeros ("Busca na Valor: hoje, 00:00 · 2 já no Corban · próxima 03:00"); se não terminou, "falhou (veja em Configuração > Banco Valor)".
+- Conferido no banco local com fotos (computador e celular); unitários 351/351, tsc limpo; dados de teste apagados.
