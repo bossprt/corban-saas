@@ -15,6 +15,11 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ## [Unreleased]
 
+### Busca automática na Valor a cada 3 horas (05/12/2026)
+- Adicionado (dono: "aumenta a cada 3h", "a ideia automatizar e não manualizar"): Configuração > Banco Valor > Busca automática (Ligar/Desligar, só Administrador). A cada 3 horas (00h, 03h, 06h... horário de Brasília) o Corban lê os últimos 7 dias do portal com uma conta interna da empresa ("Sistema — busca automática", sem senha, sem convite, invisível na equipe). Contratos novos com tabela já ligada entram na Esteira sem vendedor (ou com o vendedor do aviso associado); contratos que já estão no Corban seguem a etapa do portal, inclusive Paga. Linhas que precisam de escolha não entram: a Esteira mostra "N contratos da Valor esperando você" com o botão "Escolher na Valor", a última busca e a próxima.
+- Segurança: a conta interna só é aceita pelo banco durante a sua busca (sessão ligada à execução em `corban_pre_request`); papel e acesso travados; uma busca por empresa por vez (a busca manual da Valor espera a automática); movimento só se o contrato ainda estiver na etapa lida; nunca paga, credita ou libera comissão (o crédito do vendedor continua dependendo do recebimento conciliado). Duas recusas de senha do portal pausam as buscas até o administrador salvar o acesso de novo.
+- Migration `20261206013457_valor_auto_search_v1` (aplicada em produção em 06/12/2026, md5 conferido); teste `tests/security/valor-auto-search-contract.sql` (42 checagens); rota `/api/cron/valor` (Vercel Cron, `CRON_SECRET`).
+
 ### Pagar mostra o valor novo depois de Alterar (04/12/2026)
 - Corrigido (visto ao dar baixas em produção): depois de Alterar o valor de uma conta e Salvar, o botão Pagar na mesma tela ainda trazia o valor antigo e anunciava pagamento parcial. Agora o formulário recomeça com o valor salvo. Sem mudança no banco; teste de tela em `tests/e2e/signed-in.spec.ts`.
 ### Buscar na Valor pela Esteira e aviso de vendedor mais rígido (04/12/2026)
