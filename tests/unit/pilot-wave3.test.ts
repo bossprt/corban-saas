@@ -59,10 +59,10 @@ test('the app shell shows the banner and the error boundary never prints the raw
   assert.doesNotMatch(notice, /slate-|amber-/)
   assert.match(read('src/app/not-found.tsx'), /Página não encontrada/)
 })
-test('menu: money order on desktop, Hoje · Esteira · Contratos · Repasse on the phone, hidden screens reachable', () => {
+test('menu: work-and-money order on desktop (owner, 06/12/2026), Hoje · Esteira · Contratos · Repasse on the phone, hidden screens reachable', () => {
   const l = read('src/app/app/layout.tsx')
   const keys = [...l.split('const SALES_PAGES')[0].matchAll(/\{ key: '(\w+)', href: '\/app[^']*', label/g)].map(m => m[1])
-  const order = ['hoje', 'dashboard', 'clientes', 'vendas', 'esteira', 'contratos', 'financeiro', 'repasse', 'metas', 'comercial', 'relatorios', 'configuracoes']
+  const order = ['hoje', 'vendas', 'esteira', 'contratos', 'clientes', 'financeiro', 'repasse', 'metas', 'dashboard', 'relatorios', 'comercial', 'configuracoes']
   assert.deepEqual(keys.filter(k => order.includes(k)), order)
   assert.match(l, /label: 'Visão geral'/)
   assert.doesNotMatch(l, /label: 'Dashboard'/)

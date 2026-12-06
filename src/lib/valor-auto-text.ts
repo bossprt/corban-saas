@@ -2,7 +2,7 @@
 
 export type RunSummary = {
   status: string; origin: string; started_at: string; finished_at: string | null
-  created_count: number; moved_count: number; waiting_count: number; failed_count: number; message: string | null
+  created_count: number; moved_count: number; existed_count: number; waiting_count: number; failed_count: number; message: string | null
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
@@ -22,12 +22,22 @@ export function runCountsText(r: RunSummary): string {
     plural(r.created_count, 'contrato novo', 'contratos novos'),
     plural(r.moved_count, 'mudou de etapa', 'mudaram de etapa'),
   ]
+  // Contracts the portal had that were already in Corban at the same stage (nothing to do).
+  if (r.existed_count) parts.push(plural(r.existed_count, 'já estava no Corban', 'já estavam no Corban'))
   if (r.waiting_count) parts.push(`${r.waiting_count} esperando você`)
   if (r.failed_count) parts.push(plural(r.failed_count, 'não gravou', 'não gravaram'))
   return parts.join(' · ')
 }
 
 // The job runs at 00, 03, ..., 21 h UTC, which is the same hours in São Paulo (UTC-3).
+// The whole line about the last run: the counts when it finished, otherwise that it failed (never zeros that hide an error).
+export function lastRunText(r: RunSummary, now = new Date()): string {
+  const when = whenText(r.started_at, now)
+  if (r.status === 'done') return `Última busca na Valor: ${when} — ${runCountsText(r)}.`
+  if (r.status === 'running') return `Busca na Valor rodando agora (começou ${when}).`
+  return `Última busca na Valor: ${when} — falhou${r.status === 'failed' && r.message ? `: ${r.message.replace(/\.+$/, '')}` : '. Interrompida antes de terminar'}.`
+}
+
 export function nextRunText(now = new Date()): string {
   const h = (now.getUTCHours() + 21) % 24
   const next = (Math.floor(h / 3) + 1) * 3 % 24

@@ -9,7 +9,7 @@ import { cn } from '@/components/ui'
 export type NavKey = 'hoje' | 'dashboard' | 'clientes' | 'vendas' | 'esteira' | 'contratos' | 'metas' | 'financeiro' | 'repasse' | 'comercial' | 'relatorios' | 'configuracoes' | 'portal' | 'portal_nova'
 export type NavLink = { href: string; label: string }
 // `children` open under the item while the user is in one of its `sections` (Cadastros lists every registration).
-export type NavItem = { key: NavKey; href: string; label: string; children?: NavLink[]; sections?: string[] }
+export type NavItem = { key: NavKey; href: string; label: string; children?: NavLink[]; sections?: string[]; divider?: boolean }
 
 const ICONS: Record<NavKey, LucideIcon> = {
   hoje: CalendarCheck,
@@ -37,12 +37,12 @@ export function SideNav({ items }: { items: NavItem[] }) {
   const pathname = usePathname()
   return (
     <nav aria-label="Principal" className="flex flex-col gap-0.5">
-      {items.map(({ key, href, label, children, sections }) => {
+      {items.map(({ key, href, label, children, sections, divider }) => {
         const inSection = isActive(pathname, href) || (sections ?? []).some(s => isActive(pathname, s))
         const childActive = (children ?? []).some(c => isActive(pathname, c.href))
         const active = inSection && !childActive
         return (
-          <div key={key}>
+          <div key={key} className={divider ? 'mt-2 border-t border-line pt-2' : undefined}>
             <Link
               href={href}
               aria-current={active ? 'page' : undefined}

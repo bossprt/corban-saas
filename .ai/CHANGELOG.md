@@ -15,6 +15,11 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ## [Unreleased]
 
+### Ordem do menu e dos botões da Esteira (06/12/2026)
+- Alterado (dono: "para mim estão fora de ordem"; revisado por três revisores de IA e aprovado pelo dono): o menu segue o trabalho e o dinheiro — Hoje, Vendas, Esteira, Contratos, Clientes, Financeiro, Repasse, Metas, Visão geral, Relatórios e, depois de uma linha, Cadastros e Configurações. A barra de baixo do celular e o portal do corretor não mudam.
+- Alterado: na Esteira os botões ficam em dois grupos — trazer do banco (Buscar na Valor, Buscar na Bevicred, Importar contratos) e venda nova (Simular discreto, Nova proposta como único botão cheio). No celular aparece só Nova proposta e o resto fica em "Mais".
+- Alterado: a linha da busca automática da Valor mostra também quantos contratos já estavam no Corban e, quando a busca não termina, mostra "falhou" com o motivo em vez de zeros. Sem mudança no banco.
+
 ### Busca automática na Valor a cada 3 horas (05/12/2026)
 - Adicionado (dono: "aumenta a cada 3h", "a ideia automatizar e não manualizar"): Configuração > Banco Valor > Busca automática (Ligar/Desligar, só Administrador). A cada 3 horas (00h, 03h, 06h... horário de Brasília) o Corban lê os últimos 7 dias do portal com uma conta interna da empresa ("Sistema — busca automática", sem senha, sem convite, invisível na equipe). Contratos novos com tabela já ligada entram na Esteira sem vendedor (ou com o vendedor do aviso associado); contratos que já estão no Corban seguem a etapa do portal, inclusive Paga. Linhas que precisam de escolha não entram: a Esteira mostra "N contratos da Valor esperando você" com o botão "Escolher na Valor", a última busca e a próxima.
 - Segurança: a conta interna só é aceita pelo banco durante a sua busca (sessão ligada à execução em `corban_pre_request`); papel e acesso travados; uma busca por empresa por vez (a busca manual da Valor espera a automática); movimento só se o contrato ainda estiver na etapa lida; nunca paga, credita ou libera comissão (o crédito do vendedor continua dependendo do recebimento conciliado). Duas recusas de senha do portal pausam as buscas até o administrador salvar o acesso de novo.

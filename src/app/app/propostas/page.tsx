@@ -1,12 +1,12 @@
 import Link from 'next/link'
-import { FilePlus2, Calculator, FileSpreadsheet, RefreshCw, Search, X } from 'lucide-react'
+import { FilePlus2, Calculator, FileSpreadsheet, MoreHorizontal, RefreshCw, Search, X } from 'lucide-react'
 import { Badge, ButtonLink, Card, PageHeader, type Tone } from '@/components/ui'
 import { can, canImportBevicred, canImportContracts } from '@/lib/access'
 import { requireAppContext } from '@/lib/appContext'
 import { listBevicredCredentials } from '@/lib/bevicred.server'
 import { getValorPortalCredential } from '@/lib/valor-portal.server'
 import { getValorAutoStatus } from '@/lib/valor-auto.server'
-import { nextRunText, runCountsText, whenText } from '@/lib/valor-auto-text'
+import { lastRunText, nextRunText } from '@/lib/valor-auto-text'
 import { formatCpf } from '@/lib/cpf'
 import { brlText } from '@/lib/receipts/format'
 import { pipelineFilters } from '@/lib/contracts/listFilters'
@@ -92,6 +92,15 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
   const valorLast = valorAuto?.last ?? null
   const valorWaiting = valorLast?.status === 'done' ? valorLast.waiting_count : 0
 
+  const canCreate = can(access, 'propostas.create')
+  // Bring contracts that already exist at the bank: portal searches first (Valor is used every day), then spreadsheet/PDF.
+  const bringLinks = [
+    ...(valor ? [{ href: '/app/propostas/importar?valor=1', label: 'Buscar na Valor', icon: <RefreshCw size={16} aria-hidden /> }] : []),
+    ...(bevicred ? [{ href: '/app/propostas/importar?bevicred=1', label: 'Buscar na Bevicred', icon: <RefreshCw size={16} aria-hidden /> }] : []),
+    ...(canImport ? [{ href: '/app/propostas/importar', label: 'Importar contratos', icon: <FileSpreadsheet size={16} aria-hidden /> }] : []),
+  ]
+  const phoneMore = [...bringLinks, ...(canCreate ? [{ href: '/app/simulacoes', label: 'Simular', icon: <Calculator size={16} aria-hidden /> }] : [])]
+
   // Links keep the search and the seller filter (tabs, views).
   const href = (patch: Record<string, string>) => {
     const q = new URLSearchParams(Object.entries({ q: filters.q, vendedor: filters.vendedor, cliente: filters.cliente, ...patch }).filter(([, v]) => v))
@@ -109,11 +118,20 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
         description={`${openCount} propostas em andamento${alerts ? ` · ${alerts} com alerta` : ''}`}
         actions={<>
           {can(access, 'esteira.edit') && (portalPending ?? 0) > 0 && <ButtonLink href="/app/propostas/validacao" variant="secondary">Aguardando validação <span className="num">{portalPending}</span></ButtonLink>}
-          {can(access, 'propostas.create') && <ButtonLink href="/app/simulacoes" variant="secondary"><Calculator size={16} aria-hidden />Simular</ButtonLink>}
-          {bevicred && <ButtonLink href="/app/propostas/importar?bevicred=1" variant="secondary"><RefreshCw size={16} aria-hidden />Buscar na Bevicred</ButtonLink>}
-          {valor && <ButtonLink href="/app/propostas/importar?valor=1" variant="secondary"><RefreshCw size={16} aria-hidden />Buscar na Valor</ButtonLink>}
-          {canImport && <ButtonLink href="/app/propostas/importar" variant="secondary"><FileSpreadsheet size={16} aria-hidden />Importar contratos</ButtonLink>}
-          {can(access, 'propostas.create') && <ButtonLink href="/app/propostas/nova"><FilePlus2 size={16} aria-hidden />Nova proposta</ButtonLink>}
+          {/* Two groups (owner, 06/12/2026): bring from the bank, then the new sale with Nova proposta as the only filled button.
+              On the phone only Nova proposta shows; the rest sit under "Mais". */}
+          {bringLinks.length > 0 && <span className="hidden flex-wrap items-center gap-2 md:flex">{bringLinks.map(l => <ButtonLink key={l.href} href={l.href} variant="secondary">{l.icon}{l.label}</ButtonLink>)}</span>}
+          {bringLinks.length > 0 && canCreate && <span aria-hidden className="mx-1 hidden h-6 w-px bg-line md:block" />}
+          {canCreate && <span className="hidden md:inline-flex"><ButtonLink href="/app/simulacoes" variant="ghost"><Calculator size={16} aria-hidden />Simular</ButtonLink></span>}
+          {canCreate && <ButtonLink href="/app/propostas/nova"><FilePlus2 size={16} aria-hidden />Nova proposta</ButtonLink>}
+          {phoneMore.length > 0 && (
+            <details className="relative md:hidden">
+              <summary className="inline-flex h-10 cursor-pointer list-none items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 text-sm font-medium text-ink [&::-webkit-details-marker]:hidden"><MoreHorizontal size={16} aria-hidden />Mais</summary>
+              <ul className="absolute right-0 z-20 mt-1 flex min-w-52 flex-col rounded-lg border border-line bg-surface p-1 shadow-lg">
+                {phoneMore.map(l => <li key={l.href}><Link href={l.href} className="flex min-h-11 items-center gap-2 rounded-md px-3 text-sm text-ink hover:bg-surface-muted">{l.icon}{l.label}</Link></li>)}
+              </ul>
+            </details>
+          )}
         </>}
       />
 
@@ -128,7 +146,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
       {valorAuto?.enabled && (
         <p className="mb-4 text-[13px] text-ink-soft">
           {valorAuto.paused ? 'Busca automática na Valor pausada: o portal recusou a senha. O administrador precisa salvar o acesso de novo em Configuração > Banco Valor.'
-            : valorLast ? `Última busca na Valor: ${whenText(valorLast.started_at)}${valorLast.status === 'done' ? ` — ${runCountsText(valorLast)}` : ' — não terminou'}. Próxima por volta das ${nextRunText()}.`
+            : valorLast ? `${lastRunText(valorLast)} Próxima por volta das ${nextRunText()}.`
             : `Busca automática na Valor ligada. Próxima por volta das ${nextRunText()}.`}
         </p>
       )}
