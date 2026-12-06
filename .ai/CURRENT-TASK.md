@@ -2039,3 +2039,4 @@ Estado antes do handoff:
 - Branch `fix/abas-rolagem`, sem migration. Pendência vista pela mesa de IA: as abas de etapa da Esteira ficavam cortadas no celular sem sinal de que rolam.
 - Novo `ScrollTabs` (seta + esmaecido de cada lado enquanto houver mais abas; a aba aberta rola para a vista ao carregar). Usado nas etapas da Esteira e nas seções do lead.
 - Conferido no banco local com fotos (começo, meio, "Cancelada" aberta); dados de teste apagados.
+- Mesmo PR: `Badge` com contorno fino na cor do texto em todas as telas (dono, 06/12/2026: "em todas as telas"). Foto com o CSS real do sistema; testes 352/352.

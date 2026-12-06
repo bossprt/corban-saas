@@ -15,6 +15,9 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ## [Unreleased]
 
+### Etiquetas de situação com contorno (06/12/2026)
+- Alterado: todas as etiquetas de situação (recebido, sem comissão, aguardando, cancelado etc.) ganharam um contorno fino na cor do texto, em todas as telas, a pedido do dono. Mesmo tamanho de antes. Sem mudança no banco.
+
 ### Abas que não cabem no celular mostram setas (06/12/2026)
 - Alterado: as abas de etapa da Esteira e as seções do lead mostram uma seta e um esmaecido do lado em que há mais abas; tocar na seta rola a lista. A aba aberta (por exemplo "Cancelada") aparece já na vista ao abrir a página. Sem mudança no banco.
 
