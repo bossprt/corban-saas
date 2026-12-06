@@ -1,4 +1,4 @@
--- Contract test for 20261205150000_valor_auto_search_v1: the company's system account ("Sistema — busca automática")
+-- Contract test for 20261206013457_valor_auto_search_v1: the company's system account ("Sistema — busca automática")
 -- cannot be taken over (no password, no invitation, no role or status change, its role cannot be edited or given to
 -- someone else), is hidden from the team list, has no financial permission, and the run, pause and switch functions are
 -- closed to tenants. One lease per company; two refused logins pause; saving the login again clears it; a move happens

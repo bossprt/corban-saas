@@ -8,7 +8,7 @@ import { writeContracts, type ImportResult } from '@/lib/imports/contract-import
 
 // Busca automática no portal da Valor (owner, 05/12/2026). Every 3 hours the job (src/app/api/cron/valor/route.ts)
 // visits each company with the switch on and runs the same import as "Buscar na Valor", as the company's system account
-// "Sistema — busca automática" (migration 20261205150000): new contracts whose portal product already has a Corban
+// "Sistema — busca automática" (migration 20261206013457): new contracts whose portal product already has a Corban
 // table enter the Esteira (without a seller, unless an association matches); contracts already in Corban follow the
 // portal's stage (including Paga; the seller's credit still waits for the bank's commission to be received and
 // reconciled by a person). Lines that need a person are only counted and shown on the Esteira. It never pays, credits
