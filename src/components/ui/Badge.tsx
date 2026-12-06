@@ -14,6 +14,7 @@ const tones: Record<Tone, string> = {
   expected: 'bg-[#EEF0F3] text-[#3B4656]',
 }
 
+// A thin outline in the text colour (owner, 06/12/2026: "contornos" on every status label). Padding is 1px smaller so the size stays the same.
 export function Badge({ tone = 'neutral', children, className }: { tone?: Tone; children: ReactNode; className?: string }) {
-  return <span className={cn('inline-flex items-center rounded-md px-2 py-0.5 text-xs font-semibold', tones[tone], className)}>{children}</span>
+  return <span className={cn('inline-flex items-center rounded-md border border-current/30 px-[7px] py-px text-xs font-semibold', tones[tone], className)}>{children}</span>
 }

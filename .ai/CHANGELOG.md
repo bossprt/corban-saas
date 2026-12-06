@@ -15,6 +15,12 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ## [Unreleased]
 
+### Etiquetas de situação com contorno (06/12/2026)
+- Alterado: todas as etiquetas de situação (recebido, sem comissão, aguardando, cancelado etc.) ganharam um contorno fino na cor do texto, em todas as telas, a pedido do dono. Mesmo tamanho de antes. Sem mudança no banco.
+
+### Abas que não cabem no celular mostram setas (06/12/2026)
+- Alterado: as abas de etapa da Esteira e as seções do lead mostram uma seta e um esmaecido do lado em que há mais abas; tocar na seta rola a lista. A aba aberta (por exemplo "Cancelada") aparece já na vista ao abrir a página. Sem mudança no banco.
+
 ### Ordem do menu e dos botões da Esteira (06/12/2026)
 - Alterado (dono: "para mim estão fora de ordem"; revisado por três revisores de IA e aprovado pelo dono): o menu segue o trabalho e o dinheiro — Hoje, Vendas, Esteira, Contratos, Clientes, Financeiro, Repasse, Metas, Visão geral, Relatórios e, depois de uma linha, Cadastros e Configurações. A barra de baixo do celular e o portal do corretor não mudam.
 - Alterado: na Esteira os botões ficam em dois grupos — trazer do banco (Buscar na Valor, Buscar na Bevicred, Importar contratos) e venda nova (Simular discreto, Nova proposta como único botão cheio). No celular aparecem Nova proposta e Simular, e os botões do banco ficam num "⋯".
