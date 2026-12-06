@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { FilePlus2, Calculator, FileSpreadsheet, MoreHorizontal, RefreshCw, Search, X } from 'lucide-react'
-import { Badge, ButtonLink, Card, PageHeader, type Tone } from '@/components/ui'
+import { Badge, ButtonLink, Card, PageHeader, ScrollTabs, type Tone } from '@/components/ui'
 import { can, canImportBevicred, canImportContracts } from '@/lib/access'
 import { requireAppContext } from '@/lib/appContext'
 import { listBevicredCredentials } from '@/lib/bevicred.server'
@@ -170,7 +170,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
       {late && <p className="mb-4 flex flex-wrap items-center gap-2 rounded-[10px] border border-line bg-surface-muted px-4 py-2 text-sm">
         <span className="text-ink-soft">Só os parados além do prazo da etapa</span>
         <Link href={href({})} className="text-brand hover:underline">Ver todos</Link></p>}
-      <nav aria-label="Etapas" className="mb-4 flex gap-1 overflow-x-auto border-b border-line">
+      <ScrollTabs label="Etapas" className="mb-4">
         <Link href={href({})} aria-current={!stage && !state && !late ? 'page' : undefined} className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm ${!stage && !state && !late ? 'border-brand font-semibold text-ink' : 'border-transparent text-ink-soft hover:text-ink'}`}>
           Em andamento <span className="num ml-1 text-xs text-muted">{openCount}</span>
         </Link>
@@ -180,7 +180,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
             {s.name} <span className="num ml-1 text-xs text-muted">{count(s.id)}</span>
           </Link>
         ))}
-      </nav>
+      </ScrollTabs>
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm">
         <span className="text-ink-soft">{capped ? `Mostrando ${shown.length} de ${list.total} propostas, das mais novas para as mais antigas. Use a busca ou o filtro de vendedor para achar as outras.` : ''}</span>

@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Calculator, CalendarClock, Check, ExternalLink, FileText, MessageCircle, PhoneCall, PhoneOff, UserRound, X } from 'lucide-react'
-import { Badge, Card, CardHeader } from '@/components/ui'
+import { Badge, Card, CardHeader, ScrollTabs } from '@/components/ui'
 import { SubmitButton } from '@/components/SubmitButton'
 import { can } from '@/lib/access'
 import { requireAppContext } from '@/lib/appContext'
@@ -129,14 +129,14 @@ export async function LeadDetail({ id, tab, sp, href, keep, close }: {
         </div>
       </header>
 
-      <nav aria-label="Seções do lead" className="mb-4 flex gap-1 overflow-x-auto border-b border-line">
+      <ScrollTabs label="Seções do lead" className="mb-4">
         {LEAD_TABS.map(t => (
           <Link key={t} href={href(t)} aria-current={t === tab ? 'page' : undefined}
             className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium ${t === tab ? 'border-brand text-brand' : 'border-transparent text-ink-soft hover:text-ink'}`}>
             {TAB_LABEL[t]}
           </Link>
         ))}
-      </nav>
+      </ScrollTabs>
 
       {dndError && <p role="alert" className="mb-4 rounded-[10px] bg-[#FDF3DC] px-4 py-2 text-sm text-[#92400E]">Não foi possível conferir a lista &quot;Não perturbe&quot; agora.</p>}
       {dndPhones.size > 0 && (

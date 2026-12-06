@@ -2033,3 +2033,9 @@ Estado antes do handoff:
 - Esteira: Buscar na Valor · Buscar na Bevicred · Importar contratos | Simular (discreto) · Nova proposta (único botão cheio). No celular: Nova proposta, Simular e "⋯" com os botões do banco. Fotos revisadas de novo pelos três revisores.
 - Linha da busca automática curta, sem zeros ("Busca na Valor: hoje, 00:00 · 2 já no Corban · próxima 03:00"); se não terminou, "falhou (veja em Configuração > Banco Valor)".
 - Conferido no banco local com fotos (computador e celular); unitários 351/351, tsc limpo; dados de teste apagados.
+
+## 06/12/2026 — Abas que não cabem no celular
+
+- Branch `fix/abas-rolagem`, sem migration. Pendência vista pela mesa de IA: as abas de etapa da Esteira ficavam cortadas no celular sem sinal de que rolam.
+- Novo `ScrollTabs` (seta + esmaecido de cada lado enquanto houver mais abas; a aba aberta rola para a vista ao carregar). Usado nas etapas da Esteira e nas seções do lead.
+- Conferido no banco local com fotos (começo, meio, "Cancelada" aberta); dados de teste apagados.
