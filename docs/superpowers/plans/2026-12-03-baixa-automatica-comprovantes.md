@@ -44,6 +44,11 @@ Phase 3 (built and reviewed):
 - Tests run with `node --test "integrations/gmail-comprovantes/test/*.test.js"` (also part of `npm run test:unit`).
 - 04/12, after real samples: Pix received comes with the same sender and subject as Pix sent; `parseReceived` (replaces `isReceived`) sets it aside silently (never when the text mentions a return or the sender cannot be read), except when the money comes from a registered receiver: then the owner is warned once, as it may be a return. Nothing about it goes to the server. The sent sentence and the bank signature match what the reader expects. No returned sample yet.
 
+08/12 (branch rebased on main, no behaviour change):
+- Open requirement, not built: ask on Telegram about what the system cannot settle and record it from the answer (unknown receiver, doubt, no open entry). Needs the owner's decisions first.
+- If answers come from Telegram, they must reach the server from Telegram itself (webhook with its secret and the company's chat), never through the receipts key.
+- Before the owner authorizes Google: try to reduce the script from full Gmail access to read-only.
+
 ## Global Constraints
 
 - Only Pix sent by C6, amount equal to the cent. No interest, discount or partial payment here.
