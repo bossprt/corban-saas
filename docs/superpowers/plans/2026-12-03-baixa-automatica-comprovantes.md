@@ -49,6 +49,18 @@ Phase 3 (built and reviewed):
 - If answers come from Telegram, they must reach the server from Telegram itself (webhook with its secret and the company's chat), never through the receipts key.
 - Before the owner authorizes Google: try to reduce the script from full Gmail access to read-only.
 
+## Phase 3b — questions on Telegram (design; build only after the owner's "pode fazer" on the mockup)
+
+Owner, 08/12: for a receiver not yet known, ask on Telegram whether it is the company's. If it is, register it; if personal, leave it aside. Overall goal: once answered, record it in Corban and say so.
+
+- The script sends every authentic "Pix enviado", not only registered receivers (owner accepted that name and value pass through the system).
+- Unknown receiver: stored as a pending question; two buttons, "É da empresa" and "É pessoal".
+- "É pessoal": keeps only the e-mail id, so it is not asked again; name and value are erased. It holds for that Pix only.
+- "É da empresa": open bills with exactly that value are offered; choosing one links the receiver to that supplier and settles it. With none, the person picks an expense account and a paid entry is created (Pix date, configured bank account, no branch, description = receiver), or leaves it for the screen. This replaces "never creates an entry", only from a person's answer.
+- Doubts `multiple` and `due_later` get the same bill buttons. Value mismatch stays on the screen (no interest, discount or partial here).
+- Rehearsal asks and registers receivers, but settles and creates nothing.
+- Answers arrive only from Telegram's webhook (secret derived from the bot token, set by an administrator button), only from the company's private chat, once per question. The receipts key cannot answer.
+
 ## Global Constraints
 
 - Only Pix sent by C6, amount equal to the cent. No interest, discount or partial payment here.
