@@ -722,12 +722,12 @@ create function pg_temp.pid(p_msg text) returns uuid language sql as $$
 $$;
 -- Answers as the server does after checking Telegram's secret.
 create function pg_temp.tap(p_label text, p_msg text, p_action text, p_index int default null, p_text text default null,
-                            p_chat text default '123456789') returns void language plpgsql as $$
+                            p_chat text default '123456789', p_message bigint default null) returns void language plpgsql as $$
 declare v jsonb; v_proof uuid := pg_temp.pid(p_msg);
 begin
   perform set_config('request.jwt.claims', '', true);
   perform set_config('role', 'service_role', true);
-  v := public.api_answer_proof(p_chat, v_proof, p_action, p_index, p_text, null);
+  v := public.api_answer_proof(p_chat, v_proof, p_action, p_index, p_text, p_message);
   perform set_config('role', 'none', true);
   insert into calls values (p_label, v);
 end $$;
@@ -922,6 +922,40 @@ select pg_temp.tap('tg_none_k4', 'tg_k4', 'none');
 select pg_temp.chk('"none of these" on a registered receiver''s doubt leaves it on the screen',
   pg_temp.res('tg_none_k4') = 'kept' and pg_temp.stored('tg_k4') = 'doubt/multiple' and pg_temp.is_open('tg_three_a') and pg_temp.is_open('tg_three_b'));
 
+-- The same Pix twice, an old message, and the list that was shown.
+select pg_temp.send('tg_d', pg_temp.p('tg_d1', 'Gemeo Pix', '97.11'), pg_temp.p('tg_d2', 'Gemeo Pix', '97.11'));
+select pg_temp.tap('tg_yes_d1', 'tg_d1', 'company');
+select pg_temp.tap('tg_acc_d1', 'tg_d1', 'account', 0);
+select pg_temp.tap('tg_yes_d2', 'tg_d2', 'company');
+select pg_temp.chk('a second receipt equal to one already recorded from Telegram is shown first',
+  pg_temp.res('tg_acc_d1') = 'created' and pg_temp.res('tg_yes_d2') = 'dup'
+  and (select count(*) = 1 from public.fin_entries where organization_id = (select org from ids) and amount = 97.11));
+
+select pg_temp.send('tg_s1', pg_temp.p('tg_s1', 'Mensagem Velha', '97.55'));
+select pg_temp.tap('tg_yes_s1', 'tg_s1', 'company');
+select public.api_note_proof_question('123456789', pg_temp.pid('tg_s1'), 801);
+select pg_temp.tap('tg_old_msg', 'tg_s1', 'account', 0, p_message => 800);
+select pg_temp.chk('a button of an older message records nothing',
+  pg_temp.res('tg_old_msg') = 'stale' and pg_temp.stored('tg_s1') = 'asking/unknown_payee'
+  and not exists (select 1 from public.fin_entries where organization_id = (select org from ids) and amount = 97.55));
+select pg_temp.tap('tg_new_msg', 'tg_s1', 'account', 0, p_message => 801);
+select pg_temp.chk('the button of the current message works', pg_temp.res('tg_new_msg') = 'created');
+
+select pg_temp.send('tg_s2', pg_temp.p('tg_s2', 'Lista Mostrada', '97.77'));
+select pg_temp.tap('tg_yes_s2', 'tg_s2', 'company');
+select pg_temp.tap('tg_other_s2', 'tg_s2', 'other');
+-- The second account becomes the most used one after the list was shown.
+select pg_temp.bill('tg_use_' || n, 'Uso Teste', 1.00 + n / 100.0, 9,
+         (select a.id from public.fin_chart_accounts a where a.organization_id = (select org from ids)
+           and a.name = pg_temp.r('tg_yes_s2')->'accounts'->>1))
+from generate_series(1, 200) n;
+insert into calls select 'tg_order_now', to_jsonb(a.name) from public.fin_chart_accounts a
+where a.id = (private.fin_proof_accounts((select org from ids)))[1];
+select pg_temp.tap('tg_acc_s2', 'tg_s2', 'account', 0);
+select pg_temp.chk('an account button means the account that was shown, even after the order changes',
+  pg_temp.res('tg_acc_s2') = 'created' and pg_temp.r('tg_order_now') #>> '{}' <> pg_temp.r('tg_yes_s2')->'accounts'->>0
+  and (select a.name = pg_temp.r('tg_yes_s2')->'accounts'->>0 from pg_temp.entry_of('tg_s2') e join public.fin_chart_accounts a on a.id = e.account_id));
+
 -- What closes a question.
 select pg_temp.send('tg_c1', pg_temp.p('tg_c1', 'Fecha Tela', '95.00'));
 select pg_temp.act_as((select admin_user from ids));
@@ -946,7 +980,7 @@ select pg_temp.chk('changing to a group turns questions off',
 ---------------------------------------------------------------------------------------------------------------------
 select check_name, ok from results order by ok, check_name;
 do $$ begin
-  if exists (select 1 from results where ok is not true) or (select count(*) from results) <> 144 then raise exception 'payment proofs contract failed'; end if;
+  if exists (select 1 from results where ok is not true) or (select count(*) from results) <> 148 then raise exception 'payment proofs contract failed'; end if;
 end $$;
 select 'payment proofs contract passed' as result;
 

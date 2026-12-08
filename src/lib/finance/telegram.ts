@@ -47,8 +47,9 @@ export async function clearButtonsWith(token: string | undefined, chatId: string
 }
 
 // Tells Telegram where to deliver the answers. It replaces whatever the bot used before: the bot must be Corban's own.
+// Answers still waiting to be delivered are kept: another company's may be among them.
 export async function setTelegramWebhookWith(token: string | undefined, url: string, secret: string, fetcher: typeof fetch = fetch): Promise<boolean> {
   if (!token) return false
-  const res = await call(token, 'setWebhook', { url, secret_token: secret, allowed_updates: ['message', 'callback_query'], drop_pending_updates: true }, fetcher)
+  const res = await call(token, 'setWebhook', { url, secret_token: secret, allowed_updates: ['message', 'callback_query'], drop_pending_updates: false }, fetcher)
   return !!res?.ok
 }

@@ -61,6 +61,9 @@ Owner, 08/12: for a receiver not yet known, ask on Telegram whether it is the co
 - The receiver is registered only when unknown. The entry is paid, on the Pix date, in the configured bank account. This replaces "never creates an entry", only from a person's answer.
 - Answers arrive only from Telegram's webhook `/api/v1/telegram/webhook` (secret derived from the bot token), only from the company's private chat, once per question. The receipts key cannot answer. The bot must be used by Corban alone.
 - The script now reads Gmail through the Gmail API with `gmail.readonly`.
+- Second review (Codex, 08/12), fixed: a second identical receipt shows the payment already recorded; a list button of an older message is refused; a failed answer keeps its buttons; turning questions on no longer drops answers waiting at Telegram.
+- Same review, kept as is: a registered receiver with one matching bill is settled without asking (that is the feature); rehearsal registers receivers; the Administrador types the chat number (no proof of ownership).
+- Known limits: a confirmation that fails to arrive is not resent (the entry is on screen); a question that fails to send goes again only on a run that sends receipts (it stays on "A conferir").
 - Not checked: the real C6 e-mail through the Gmail API (`listarRecebedores` shows it at install, sending nothing); the new screen block was not seen in a browser.
 
 ## Global Constraints

@@ -784,6 +784,10 @@ begin
         end, false) then
     return jsonb_build_object('result', 'gone');
   end if;
+  -- A list button means a position in the list of one message (p_reply_to is the message tapped): an older one is not obeyed.
+  if p_action in ('bill', 'account') and f.ask_step <> 'text' and p_reply_to <> f.ask_message_id then
+    return jsonb_build_object('result', 'stale');
+  end if;
   if not exists (select 1 from public.organization_modules m where m.organization_id = v_org and m.module_key = 'financeiro' and m.enabled)
      or not exists (select 1 from public.organizations o where o.id = v_org and coalesce(o.is_active, true))
      or coalesce((private.billing_summary(v_org) ->> 'blocked')::boolean, false) then
@@ -804,7 +808,9 @@ begin
     select * into e from public.fin_entries x
     where x.organization_id = v_org and x.direction = 'out' and x.source = 'manual' and x.status = 'settled'
       and x.amount + x.interest - x.discount = f.amount and x.settled_on between f.paid_on - 3 and f.paid_on + 3
-      and not exists (select 1 from public.fin_payment_proofs p where p.organization_id = v_org and p.entry_id = x.id)
+      -- Left out when another receipt explains it, unless that receipt looks like this very Pix (two e-mails of one).
+      and not exists (select 1 from public.fin_payment_proofs p where p.organization_id = v_org and p.entry_id = x.id
+                      and (p.payee_key, p.amount, p.paid_on) is distinct from (f.payee_key, f.amount, f.paid_on))
     order by abs(x.settled_on - f.paid_on), x.id limit 1;
     if e.id is not null then
       update public.fin_payment_proofs set ask_step = 'dup', options = array[e.id], ask_message_id = null, asked_at = now() where id = f.id;
@@ -853,8 +859,8 @@ begin
         'amount', f.amount::text, 'on', f.paid_on, 'registered', v_registered);
     end if;
   elsif p_action = 'account' then
-    -- In the words step the buttons of the accounts are still on the screen.
-    v_account := case when f.ask_step = 'text' then (private.fin_proof_accounts(v_org))[p_index + 1] else f.options[p_index + 1] end;
+    -- The list kept is the list shown, also while waiting for the words.
+    v_account := f.options[p_index + 1];
     if v_account is null then return jsonb_build_object('result', 'gone'); end if;
   elsif p_action = 'text' then
     v_words := private.fin_clean_name(p_text);

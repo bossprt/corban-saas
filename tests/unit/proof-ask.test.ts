@@ -96,7 +96,7 @@ test('webhook: without the secret of this bot nothing is read', async () => {
 test('webhook: a tap in the private chat is passed on, answered and the buttons removed', async () => {
   const w = webhook({ result: 'personal' })
   assert.equal((await handleTelegramUpdate(post(tap(`n:${PROOF}`)), w.deps)).status, 200)
-  assert.deepEqual(w.calls, [{ fn: 'api_answer_proof', args: { p_chat: String(CHAT), p_proof: PROOF, p_action: 'personal', p_index: null, p_text: null, p_reply_to: null } }])
+  assert.deepEqual(w.calls, [{ fn: 'api_answer_proof', args: { p_chat: String(CHAT), p_proof: PROOF, p_action: 'personal', p_index: null, p_text: null, p_reply_to: 77 } }])
   assert.deepEqual(w.done, ['ack:cb1', `clear:${CHAT}:77`])
   assert.deepEqual(w.sent.map(s => [s.chat, s.out.text]), [[String(CHAT), 'Deixei de lado. Nada foi lançado.']])
 })
@@ -143,6 +143,23 @@ test('webhook: when the system fails the buttons stay, and Telegram is not made 
   assert.ok(w.sent[0].out.text.includes('Toque de novo'))
 })
 
+test('webhook: what could not be recorded keeps its buttons, to be tried again', async () => {
+  for (const result of ['failed', 'blocked']) {
+    const w = webhook({ result })
+    await handleTelegramUpdate(post(tap(`a:${PROOF}:0`)), w.deps)
+    assert.deepEqual(w.done, ['ack:cb1'], result)
+    assert.equal(w.sent.length, 1)
+  }
+})
+
+test('webhook: a tap on an old message says so and removes its buttons', async () => {
+  const w = webhook({ result: 'stale' })
+  await handleTelegramUpdate(post(tap(`a:${PROOF}:0`)), w.deps)
+  assert.deepEqual(w.done, ['ack:cb1', `clear:${CHAT}:77`])
+  assert.equal(w.sent[0].out.text, 'Essa mensagem é antiga. Responda na mais recente.')
+  assert.equal(w.calls.length, 1)
+})
+
 test('secret: derived from the bot token, never the token itself', () => {
   const a = webhookSecret('123:abc')!
   assert.match(a, /^[0-9a-f]{64}$/)
@@ -162,7 +179,7 @@ test('telegram: a question goes with its buttons and gives back the message numb
   assert.equal(await sendTelegramMessageWith('TOKEN', '1', { text: 'oi' }, (async () => new Response('{"ok":false}', { status: 400 })) as typeof fetch), null)
   assert.equal(await setTelegramWebhookWith('TOKEN', 'https://example.test/api/v1/telegram/webhook', 'segredo', ok), true)
   assert.equal(calls[2].url, 'https://api.telegram.org/botTOKEN/setWebhook')
-  assert.deepEqual(calls[2].body, { url: 'https://example.test/api/v1/telegram/webhook', secret_token: 'segredo', allowed_updates: ['message', 'callback_query'], drop_pending_updates: true })
+  assert.deepEqual(calls[2].body, { url: 'https://example.test/api/v1/telegram/webhook', secret_token: 'segredo', allowed_updates: ['message', 'callback_query'], drop_pending_updates: false })
 })
 
 test('proof entrance: questions are sent to the chat, remembered, and never told to the key', async () => {

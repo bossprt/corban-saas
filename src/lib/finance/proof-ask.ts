@@ -72,6 +72,8 @@ export function answerMessage(a: Answer): Outgoing {
       return { text: 'Deixei de lado. Nada foi lançado.' }
     case 'kept':
       return { text: 'Certo, não lancei nada novo.' }
+    case 'stale':
+      return { text: 'Essa mensagem é antiga. Responda na mais recente.' }
     case 'gone':
       return { text: 'Essa pergunta já foi encerrada.' }
     case 'blocked':
@@ -134,7 +136,8 @@ export async function handleTelegramUpdate(request: Request, deps: WebhookDeps):
     chatId = ownChat(tap.message?.chat, tap.from)
     const parsed = typeof tap.data === 'string' ? parseTap(tap.data) : null
     if (!chatId || !parsed) return ok()
-    args = { p_chat: chatId, p_proof: parsed.proof, p_action: parsed.action, p_index: parsed.index, p_text: null, p_reply_to: null }
+    const tapped = tap.message?.message_id
+    args = { p_chat: chatId, p_proof: parsed.proof, p_action: parsed.action, p_index: parsed.index, p_text: null, p_reply_to: typeof tapped === 'number' ? tapped : null }
     await quietly(() => deps.ackTap(String(tap.id)))
   } else {
     chatId = ownChat(message?.chat, message?.from)
@@ -155,7 +158,8 @@ export async function handleTelegramUpdate(request: Request, deps: WebhookDeps):
     return ok()
   }
   const buttonsOf = tap?.message?.message_id
-  if (typeof buttonsOf === 'number') await quietly(() => deps.clearButtons(chat, buttonsOf))
+  // What could not be recorded leaves the question open: its buttons stay, to be tapped again.
+  if (typeof buttonsOf === 'number' && answer.result !== 'failed' && answer.result !== 'blocked') await quietly(() => deps.clearButtons(chat, buttonsOf))
   // Words nobody asked for are left alone.
   if (!tap && answer.result === 'gone') return ok()
   const next = answer
