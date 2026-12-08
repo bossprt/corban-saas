@@ -16,6 +16,8 @@ export const PROOF_REASON_SHORT: Record<string, string> = {
   amount_mismatch: 'o valor é diferente da conta aberta',
   settle_failed: 'não foi possível dar a baixa',
   returned_after_settle: 'o Pix voltou depois da baixa: desfaça a baixa',
+  unknown_payee: 'recebedor ainda não cadastrado',
+  no_entry: 'não há conta aberta',
 }
 export const PROOF_REASON_SCREEN: Record<string, string> = {
   future_date: 'A data do Pix está no futuro.',
@@ -28,6 +30,8 @@ export const PROOF_REASON_SCREEN: Record<string, string> = {
   amount_mismatch: 'O valor do Pix é diferente da conta aberta (pode ser juros ou pagamento de só uma parte).',
   settle_failed: 'Não foi possível dar a baixa. Confira a conta em Lançamentos.',
   returned_after_settle: 'Esse Pix voltou depois da baixa. A conta consta como paga, mas o dinheiro não chegou: desfaça a baixa em Lançamentos.',
+  unknown_payee: 'Recebedor ainda não cadastrado. Se for da empresa, cadastre em Recebedores do Pix para dar a baixa aqui; se for pessoal, descarte.',
+  no_entry: 'Não há conta aberta desse fornecedor.',
 }
 
 // Telegram refuses a message over 4096 characters.

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { autoSettleLine, candidateBills, formatCnpj, matchingLinks, normName, proofActions, supplierChoices } from '../../src/lib/finance/proof-screen'
+import { autoSettleLine, candidateBills, formatCnpj, matchingLinks, normName, proofActions, screenStatus, supplierChoices } from '../../src/lib/finance/proof-screen'
 
 // Every name and value here is invented (public repository).
 test('supplier names compare like the database does (private.fin_norm_name)', () => {
@@ -70,4 +70,12 @@ test('supplier choices: one per name however it was typed, in alphabetical order
 test('CNPJ is shown formatted, and a dash when there is none', () => {
   assert.equal(formatCnpj('12345678000199'), '12.345.678/0001-99')
   assert.equal(formatCnpj(null), '—')
+})
+
+test('a receipt being asked about stands for what it would otherwise be', () => {
+  assert.equal(screenStatus({ status: 'asking', reason: 'unknown_payee' }), 'no_entry')
+  assert.equal(screenStatus({ status: 'asking', reason: 'no_entry' }), 'no_entry')
+  assert.equal(screenStatus({ status: 'asking', reason: 'amount_mismatch' }), 'doubt')
+  assert.equal(screenStatus({ status: 'doubt', reason: 'multiple' }), 'doubt')
+  assert.equal(screenStatus({ status: 'no_entry', reason: null }), 'no_entry')
 })

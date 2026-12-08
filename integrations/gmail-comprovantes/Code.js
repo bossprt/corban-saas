@@ -1,5 +1,6 @@
-// Corban: reads the receipts of Pix sent that the bank e-mails and passes on only those of registered receivers.
-// It only reads the Gmail: nothing is sent, changed or deleted there. All decisions are made by the system.
+// Corban: reads the receipts of Pix sent that the bank e-mails and passes on those of registered receivers; of the others,
+// only when the system is set to ask about them on Telegram. Google gives it permission to read the e-mail and nothing
+// else (see appsscript.json). All decisions are made by the system.
 // The owner types CORBAN_URL and CORBAN_KEY in the script properties; neither is ever written in this file.
 
 const MARCADOR = 'Comprovantes'
@@ -33,6 +34,8 @@ function rodar() {
     throw new Error('Falta configurar em Cadastros › Recebedores do Pix (conta bancária e modo). Nada foi enviado.')
   }
   const recebedores = new Set(cadastro.fingerprints)
+  // Set only while the system asks on Telegram: the day from which a receiver not registered may be sent.
+  const perguntarDesde = cadastro.ask_from || null
 
   const enviar = []
   const problemas = []
@@ -52,13 +55,14 @@ function rodar() {
       problemas.push({ id, motivo: lido.motivo })
       continue
     }
-    if (!isRegistered(lido.proof, recebedores, sha256Hex_)) continue
+    const perguntar = perguntarDesde && lido.proof.paid_on >= perguntarDesde
+    if (!perguntar && !isRegistered(lido.proof, recebedores, sha256Hex_)) continue
     const { kind, payee, cnpj, amount, paid_on } = lido.proof
     const item = { message_id: id, kind, payee_name: payee, amount, paid_on, received_at: message.getDate().toISOString(), seen: !!props.getProperty('visto:' + id) }
     if (cnpj) item.cnpj = cnpj
     enviar.push(item)
   }
-  for (const message of mensagensEstranhas_(JANELA_DIAS)) {
+  for (const message of mensagensEstranhas_(JANELA_DIAS, new Set(doBanco.map(m => m.getId())))) {
     const id = message.getId()
     quando[id] = Utilities.formatDate(message.getDate(), FUSO, 'dd/MM HH:mm')
     problemas.push({ id, motivo: 'remetente ou assunto diferente do esperado' })
@@ -71,7 +75,7 @@ function rodar() {
       else props.setProperty('visto:' + r.message_id, String(Date.now()))
     }
   }
-  console.log(enviar.length + ' comprovante(s) de recebedor cadastrado enviado(s). Modo: ' + (cadastro.mode === 'live' ? 'Valendo' : 'Ensaio') + '.')
+  console.log(enviar.length + ' comprovante(s) enviado(s). Modo: ' + (cadastro.mode === 'live' ? 'Valendo' : 'Ensaio') + '.')
   // A week with nothing from the bank usually means the filter, the sender or the subject changed.
   const calado = !doBanco.some(m => m.getDate().getTime() >= Date.now() - SILENCIO_DIAS * UM_DIA)
   avisarProblemas_(props, problemas, voltas, quando, calado)
@@ -141,19 +145,68 @@ function chamar_(config, method, caminho, corpo) {
   }
 }
 
-// Message by message: a conversation piles up many receipts, and may hold other messages.
-function mensagens_(busca, dias) {
+// Message by message, through the Gmail API, which works with permission to read only. "ignorar" holds the ids already
+// read, so that no message is opened twice.
+function mensagens_(busca, dias, ignorar) {
   const desde = Date.now() - dias * UM_DIA
   const achadas = []
-  for (let inicio = 0; ; inicio += 100) {
-    const conversas = GmailApp.search(busca, inicio, 100)
-    for (const conversa of conversas) {
-      for (const message of conversa.getMessages()) {
-        if (!message.isInTrash() && message.getDate().getTime() >= desde) achadas.push(message)
-      }
+  let pagina
+  do {
+    const lista = Gmail.Users.Messages.list('me', { q: busca, maxResults: 100, pageToken: pagina })
+    for (const item of lista.messages || []) {
+      if (ignorar && ignorar.has(item.id)) continue
+      const dados = Gmail.Users.Messages.get('me', item.id, { format: 'full' })
+      const quando = Number(dados.internalDate)
+      if (quando >= desde && !(dados.labelIds || []).includes('TRASH')) achadas.push(mensagem_(dados, quando))
     }
-    if (conversas.length < 100) return achadas
+    pagina = lista.nextPageToken
+  } while (pagina)
+  return achadas
+}
+
+function mensagem_(dados, quando) {
+  // One line per header, in the order they arrived: Google's own check of the signature comes first.
+  const cabecalhos = (dados.payload.headers || []).map(h => ({ nome: h.name, valor: String(h.value).replace(/[\r\n]+/g, ' ') }))
+  const cabecalho = nome => (cabecalhos.find(h => h.nome.toLowerCase() === nome) || { valor: '' }).valor
+  return {
+    getId: () => dados.id,
+    getDate: () => new Date(quando),
+    getFrom: () => cabecalho('from'),
+    getSubject: () => decodificar_(cabecalho('subject')),
+    getCabecalhos: () => cabecalhos.map(h => h.nome + ': ' + h.valor).join('\r\n'),
+    getPlainBody: () => {
+      const texto = corpo_(dados.payload, 'text/plain')
+      return /Pix/i.test(texto) ? texto : htmlToText(corpo_(dados.payload, 'text/html')) || texto
+    },
   }
+}
+
+// The text of one kind in the message, attachments left out.
+function corpo_(parte, tipo) {
+  if (parte.parts) return parte.parts.map(p => corpo_(p, tipo)).filter(Boolean).join('\n')
+  if (parte.mimeType !== tipo || parte.filename || !parte.body || !parte.body.data) return ''
+  const dado = parte.body.data
+  const conteudo = (parte.headers || []).find(h => h.name.toLowerCase() === 'content-type')
+  const charset = (/charset="?([\w-]+)/i.exec(conteudo ? conteudo.value : '') || [null, 'UTF-8'])[1]
+  return Utilities.newBlob(typeof dado === 'string' ? Utilities.base64DecodeWebSafe(dado) : dado).getDataAsString(charset)
+}
+
+// A header with accents may come encoded ("=?UTF-8?B?...?=").
+function decodificar_(valor) {
+  return String(valor)
+    .replace(/(\?=)\s+(?==\?)/g, '$1')
+    .replace(/=\?([\w-]+)\?([bq])\?([^?]*)\?=/gi, (_, charset, tipo, dado) => {
+      if (tipo.toUpperCase() === 'B') return Utilities.newBlob(Utilities.base64Decode(dado)).getDataAsString(charset)
+      const octetos = []
+      const texto = dado.replace(/_/g, ' ')
+      for (let i = 0; i < texto.length; i++) {
+        const codigo = texto[i] === '=' ? parseInt(texto.slice(i + 1, i + 3), 16) : NaN
+        const n = Number.isNaN(codigo) ? texto.charCodeAt(i) : codigo
+        if (!Number.isNaN(codigo)) i += 2
+        octetos.push(n > 127 ? n - 256 : n)
+      }
+      return Utilities.newBlob(octetos).getDataAsString(charset)
+    })
 }
 
 function endereco_(message) {
@@ -170,13 +223,13 @@ function mensagensDoBanco_(dias) {
 }
 
 // E-mails of the bank that the search above never shows (a returned Pix may be one of them).
-function mensagensEstranhas_(dias) {
-  return mensagens_('label:' + MARCADOR + ' newer_than:' + dias + 'd', dias)
+function mensagensEstranhas_(dias, conhecidas) {
+  return mensagens_('label:' + MARCADOR + ' newer_than:' + dias + 'd', dias, conhecidas)
     .filter(m => /@(?:[a-z0-9-]+\.)*c6bank\.com\.br$/.test(endereco_(m)) && !esperada_(m))
 }
 
 function lerMensagem_(message) {
-  if (!isAuthenticC6(message.getRawContent())) return { motivo: 'sem a assinatura do banco' }
+  if (!isAuthenticC6(message.getCabecalhos())) return { motivo: 'sem a assinatura do banco' }
   const texto = message.getPlainBody()
   const proof = parseProof(texto)
   if (proof) return { proof }

@@ -5,12 +5,12 @@ import { can } from '@/lib/access'
 import { requireAppContext } from '@/lib/appContext'
 import { brl, dayLabel } from '@/lib/finance/labels'
 import { PROOF_REASON_SCREEN } from '@/lib/finance/proof-notice'
-import { candidateBills, emailWhen, matchingLinks, proofActions, type PayeeLink } from '@/lib/finance/proof-screen'
+import { candidateBills, emailWhen, matchingLinks, proofActions, screenStatus, type PayeeLink } from '@/lib/finance/proof-screen'
 import { FinanceTabs } from '../FinanceTabs'
 import { NoticeFailed } from '@/components/NoticeFailed'
 import { approveProof, dismissProof } from './actions'
 
-type Proof = { id: string; payee_name: string; payee_key: string; cnpj: string | null; amount: string; paid_on: string; received_at: string; status: string; reason: string | null; entry_id: string | null }
+type Proof = { id: string; payee_name: string; payee_key: string; cnpj: string | null; amount: string; paid_on: string; received_at: string; status: string; reason: string | null; entry_id: string | null; ask_step: string | null }
 type Bill = { id: string; description: string; counterpart: string | null; amount: string; due_on: string; account_id: string }
 type Link_ = PayeeLink & { counterpart: string }
 
@@ -25,10 +25,10 @@ export default async function ProofReviewPage() {
   const org = organization.id
 
   const [{ data: waiting }, { data: done }, { data: linkRows }, { data: payout }, { data: settings }] = await Promise.all([
-    supabase.from('fin_payment_proofs').select('id,payee_name,payee_key,cnpj,amount,paid_on,received_at,status,reason,entry_id')
-      .eq('organization_id', org).in('status', ['doubt', 'no_entry']).order('paid_on', { ascending: false }).order('received_at', { ascending: false }).limit(100),
+    supabase.from('fin_payment_proofs').select('id,payee_name,payee_key,cnpj,amount,paid_on,received_at,status,reason,entry_id,ask_step')
+      .eq('organization_id', org).in('status', ['doubt', 'no_entry', 'asking']).order('paid_on', { ascending: false }).order('received_at', { ascending: false }).limit(100),
     supabase.from('fin_payment_proofs').select('id,payee_name,amount,paid_on,entry_id')
-      .eq('organization_id', org).eq('status', 'settled').order('created_at', { ascending: false }).limit(20),
+      .eq('organization_id', org).or('status.eq.settled,and(status.eq.approved,resolved_by.is.null)').order('created_at', { ascending: false }).limit(20),
     supabase.from('fin_payee_links').select('is_active,payee_key,cnpj,counterpart,counterpart_key').eq('organization_id', org),
     supabase.from('fin_chart_accounts').select('id').eq('organization_id', org).eq('system_key', 'payout'),
     supabase.from('fin_proof_settings').select('mode,telegram_chat_id,notice_failed_at').eq('organization_id', org).maybeSingle(),
@@ -52,21 +52,23 @@ export default async function ProofReviewPage() {
 
   const supplierOf = (p: Proof) => matchingLinks(p, links)[0]?.counterpart ?? p.payee_name
   // Deactivated or changed after the receipt arrived: say that, never "launch the bill" (it would be typed twice).
-  const unlinked = (p: Proof) => proofActions(p).canSettle && !matchingLinks(p, links).length
+  const unknown = (p: Proof) => p.reason === 'unknown_payee' && !matchingLinks(p, links).length
+  const unlinked = (p: Proof) => !unknown(p) && proofActions(p).canSettle && !matchingLinks(p, links).length
   const entries = (ver: string, search: string, extra = '') => `${BASE}?ver=${ver}&busca=${encodeURIComponent(search)}${extra}`
 
   // Where the person goes when the answer is not a one-click settlement.
   const wayOut = (p: Proof, found: number) => {
-    if (unlinked(p)) return { href: '/app/cadastros/recebedores-pix', label: 'Ver Recebedores do Pix' }
+    if (unlinked(p) || unknown(p)) return { href: '/app/cadastros/recebedores-pix', label: 'Ver Recebedores do Pix' }
     const settledEntry = p.entry_id ? entry.get(p.entry_id) : undefined
     if (p.reason === 'returned_after_settle' && settledEntry) return { href: entries('todos', settledEntry.description, `&historico=${p.entry_id}#l-${p.entry_id}`), label: 'Abrir a conta em Lançamentos' }
-    if (p.status === 'no_entry' && !found) return { href: `${BASE}?novo=1#novo`, label: '+ Lançar a conta' }
+    if (screenStatus(p) === 'no_entry' && !found) return { href: `${BASE}?novo=1#novo`, label: '+ Lançar a conta' }
     if (p.reason === 'already_settled') return { href: entries('baixados', supplierOf(p)), label: 'Ver o que já foi pago' }
     return { href: entries('pagar', supplierOf(p)), label: 'Abrir a conta em Lançamentos' }
   }
   const why = (p: Proof, found: number) => {
     if (unlinked(p)) return 'Esse recebedor foi desativado ou alterado em Recebedores do Pix. Reative para dar a baixa, ou descarte.'
-    if (p.status !== 'no_entry') return PROOF_REASON_SCREEN[p.reason ?? ''] ?? 'Confira antes de decidir.'
+    if (unknown(p)) return PROOF_REASON_SCREEN.unknown_payee
+    if (screenStatus(p) !== 'no_entry') return PROOF_REASON_SCREEN[p.reason ?? ''] ?? 'Confira antes de decidir.'
     return found ? 'A conta já aparece abaixo. Confira e dê a baixa.'
       : `Não há conta aberta de “${supplierOf(p)}”. Lance a conta para esse fornecedor e volte aqui para dar a baixa, ou descarte.`
   }
@@ -78,7 +80,7 @@ export default async function ProofReviewPage() {
       <FinanceTabs current={`${BASE}/conferir`} />
 
       {!settings ? <p className="mb-3 rounded-[10px] border border-line bg-surface px-4 py-3 text-sm text-ink-soft">A baixa automática ainda não foi configurada. O Administrador configura em <Link href="/app/cadastros/recebedores-pix" className="text-brand underline">Recebedores do Pix</Link>.</p>
-        : settings.mode === 'rehearsal' ? <p className="mb-3 rounded-[10px] border border-[#FAC775] bg-[#FAEEDA] px-4 py-3 text-sm text-[#854F0B]">A baixa automática está em <b>ensaio</b>: nada é gravado aqui. {settings.telegram_chat_id ? 'Os avisos chegam só no Telegram.' : 'Falta o número do grupo do Telegram: por enquanto nenhum aviso chega.'}</p> : null}
+        : settings.mode === 'rehearsal' ? <p className="mb-3 rounded-[10px] border border-[#FAC775] bg-[#FAEEDA] px-4 py-3 text-sm text-[#854F0B]">A baixa automática está em <b>ensaio</b>: o sistema não baixa nem lança nada sozinho. {settings.telegram_chat_id ? 'Os avisos chegam no Telegram.' : 'Falta o número do Telegram: por enquanto nenhum aviso chega.'}</p> : null}
       <NoticeFailed at={settings?.notice_failed_at} />
 
       {!pending.length ? <Card className="p-5 text-sm text-muted">Nada a conferir.</Card> : (
@@ -91,7 +93,7 @@ export default async function ProofReviewPage() {
             const out = wayOut(p, bills.length)
             const when = emailWhen(p.received_at)
             const tone = p.reason === 'returned' || p.reason === 'returned_after_settle' ? 'border-[#F7C1C1] bg-[#FCEBEB] text-[#991B1B]'
-              : p.status === 'no_entry' ? 'border-line bg-surface-muted text-ink-soft' : 'border-[#FAC775] bg-[#FAEEDA] text-[#854F0B]'
+              : screenStatus(p) === 'no_entry' ? 'border-line bg-surface-muted text-ink-soft' : 'border-[#FAC775] bg-[#FAEEDA] text-[#854F0B]'
             const approveId = `dar-baixa-${p.id}`
             return (
               <Card key={p.id} className="p-5">
@@ -99,7 +101,7 @@ export default async function ProofReviewPage() {
                   <div><p className="font-semibold text-ink">{p.payee_name}</p><p className="num text-[13px] text-muted">Pix enviado em {dayLabel(p.paid_on).slice(0, 5)}{when ? ` · e-mail de ${when}` : ''}</p></div>
                   <p className="num text-xl font-semibold text-ink">{brl(String(p.amount))}</p>
                 </div>
-                <p className={`my-3 rounded-[10px] border px-3 py-2 text-[13px] ${tone}`}>{why(p, bills.length)}</p>
+                <p className={`my-3 rounded-[10px] border px-3 py-2 text-[13px] ${tone}`}>{p.ask_step && <b>Esperando sua resposta no Telegram. </b>}{why(p, bills.length)}</p>
                 {edit && bills.length > 0 && (
                   <form id={approveId} action={approveProof} className="mb-3 space-y-1.5">
                     <input type="hidden" name="proof_id" value={p.id} />

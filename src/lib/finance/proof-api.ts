@@ -2,10 +2,13 @@
 // the API key alone; this only moves bytes and sends the owner's notice. Nothing from the request is logged.
 // The database client and the sender come from the caller, so the whole behaviour is testable without a server.
 import { proofNoticeText, type NoticeItem, type ProofMode } from './proof-notice'
+import { questionMessage, type Outgoing, type Question } from './proof-ask'
 
 export type ProofDeps = {
   rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>
   notify: (chatId: string, text: string) => Promise<boolean>
+  // A question with buttons: gives back the number of the message sent, or null.
+  ask?: (chatId: string, out: Outgoing) => Promise<number | null>
   siteUrl: string
 }
 
@@ -29,7 +32,7 @@ async function blocked(key: string, deps: ProofDeps) {
   return data === true
 }
 
-type Reply = { error?: string; mode?: ProofMode; results?: unknown; fingerprints?: string[]; notice?: { chat_id: string | null; items: NoticeItem[] } }
+type Reply = { error?: string; mode?: ProofMode; results?: unknown; fingerprints?: string[]; ask_from?: string | null; questions?: Question[]; notice?: { chat_id: string | null; items: NoticeItem[] } }
 
 async function call(fn: string, args: Record<string, unknown>, deps: ProofDeps): Promise<Reply | Response> {
   const { data, error } = await deps.rpc(fn, args)
@@ -60,14 +63,26 @@ export async function ingestProofs(request: Request, deps: ProofDeps): Promise<R
   // In rehearsal "A conferir" stays empty (nothing is written), so the message points at the bills.
   const link = `${deps.siteUrl}/app/financeiro/empresa${mode === 'live' ? '/conferir' : ''}`
   const text = proofNoticeText({ items: reply.notice?.items ?? [] }, mode, link)
-  if (text) {
+  const questions = reply.questions ?? []
+  if (text || questions.length) {
     // The receipts are already recorded: a failed message must not make the sender repeat or lose them. It is recorded
     // instead (no content, nothing logged), so the screens say that notices are not arriving.
-    let arrived = false
-    try { arrived = !!chatId && await deps.notify(chatId, text) } catch { /* counted as not arrived */ }
+    let arrived = !!chatId
+    if (chatId && text) {
+      try { arrived = await deps.notify(chatId, text) } catch { arrived = false }
+    }
+    for (const question of chatId ? questions : []) {
+      try {
+        const sentId = await deps.ask?.(chatId!, questionMessage(question))
+        if (sentId) await deps.rpc('api_note_proof_question', { p_chat: chatId, p_proof: question.proof_id, p_message_id: sentId })
+        else arrived = false  // asked again on the next run
+      } catch {
+        arrived = false
+      }
+    }
     try { await deps.rpc('api_note_proof_notice', { p_key: key, p_ok: arrived }) } catch { /* the answer still stands */ }
   }
-  // Only these two: the notice says what happened to the money and goes to the owner alone.
+  // Only these two: the notice and the questions say what happened to the money and go to the owner alone.
   return Response.json({ mode, results: reply.results }, { status: 200, headers: NO_STORE })
 }
 
@@ -77,5 +92,5 @@ export async function listReceivers(request: Request, deps: ProofDeps): Promise<
   if (await blocked(key, deps)) return fail('billing_blocked', 402)
   const reply = await call('api_payee_fingerprints', { p_key: key }, deps)
   if (reply instanceof Response) return reply
-  return Response.json({ mode: reply.mode, fingerprints: reply.fingerprints ?? [] }, { headers: NO_STORE })
+  return Response.json({ mode: reply.mode, fingerprints: reply.fingerprints ?? [], ask_from: reply.ask_from ?? null }, { headers: NO_STORE })
 }

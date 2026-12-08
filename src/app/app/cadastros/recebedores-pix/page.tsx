@@ -4,9 +4,10 @@ import { Badge, Card, PageHeader } from '@/components/ui'
 import { SubmitButton } from '@/components/SubmitButton'
 import { can } from '@/lib/access'
 import { requireAppContext } from '@/lib/appContext'
+import { dayLabel } from '@/lib/finance/labels'
 import { formatCnpj, supplierChoices } from '@/lib/finance/proof-screen'
 import { isUuid } from '@/lib/team'
-import { savePayee } from './actions'
+import { savePayee, setProofAsking } from './actions'
 import { SettingsForm } from './SettingsForm'
 
 type Payee = { id: string; payee_name: string; cnpj: string | null; counterpart: string; is_active: boolean }
@@ -27,7 +28,7 @@ export default async function PixPayeesPage({ searchParams }: { searchParams: Pr
 
   const [{ data: rows }, { data: settings }, { data: banks }, { data: paid }] = await Promise.all([
     supabase.from('fin_payee_links').select('id,payee_name,cnpj,counterpart,is_active').eq('organization_id', org).order('payee_name'),
-    supabase.from('fin_proof_settings').select('mode,bank_account_id,telegram_chat_id,notice_failed_at').eq('organization_id', org).maybeSingle(),
+    supabase.from('fin_proof_settings').select('mode,bank_account_id,telegram_chat_id,notice_failed_at,ask_from').eq('organization_id', org).maybeSingle(),
     supabase.from('fin_bank_accounts').select('id,label').eq('organization_id', org).eq('is_active', true).order('label'),
     supabase.from('fin_entries').select('counterpart').eq('organization_id', org).eq('direction', 'out').eq('source', 'manual')
       .not('counterpart', 'is', null).order('created_at', { ascending: false }).limit(1000),
@@ -50,7 +51,9 @@ export default async function PixPayeesPage({ searchParams }: { searchParams: Pr
 
   return (
     <section>
-      <PageHeader title="Recebedores do Pix" description="Diga quem é quem. Só Pix para os nomes desta lista é olhado; os outros nem chegam ao sistema."
+      <PageHeader title="Recebedores do Pix" description={settings?.ask_from
+        ? 'Diga quem é quem. O Pix de quem não está nesta lista também chega, para o sistema perguntar no Telegram se é da empresa.'
+        : 'Diga quem é quem. Só Pix para os nomes desta lista é olhado; os outros nem chegam ao sistema.'}
         actions={<Link href="/app/financeiro/empresa/conferir" className="inline-flex h-10 items-center rounded-[10px] border border-line-strong bg-surface px-4 text-sm text-ink hover:bg-surface-muted">A conferir</Link>} />
 
       <NoticeFailed at={settings?.notice_failed_at} />
@@ -61,6 +64,18 @@ export default async function PixPayeesPage({ searchParams }: { searchParams: Pr
           {(banks ?? []).length
             ? <SettingsForm saved={settings?.mode === 'live' ? 'live' : 'rehearsal'} bankId={settings?.bank_account_id ?? ''} chatId={settings?.telegram_chat_id ?? ''} banks={banks ?? []} />
             : <p className="p-5 text-sm text-ink-soft">Primeiro cadastre uma conta bancária em <Link href="/app/financeiro/empresa/contas" className="text-brand underline">Financeiro › Contas bancárias</Link>.</p>}
+          {settings && (
+            <div className="flex flex-wrap items-center gap-3 border-t border-line px-5 py-4">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-ink">Perguntar no Telegram {settings.ask_from ? <Badge tone="received">Ligado desde {dayLabel(settings.ask_from).slice(0, 5)}</Badge> : <Badge tone="neutral">Desligado</Badge>}</p>
+                <p className="mt-1 text-[13px] text-muted">Quando o sistema não souber o que é um Pix, ele pergunta se é da empresa e lança pelas suas respostas. Só funciona com o número da sua conversa particular com o robô.</p>
+              </div>
+              <form action={setProofAsking}>
+                <input type="hidden" name="on" value={settings.ask_from ? 'no' : 'yes'} />
+                <SubmitButton className="h-10 rounded-[10px] border border-line-strong bg-surface px-4 text-sm font-semibold text-ink hover:bg-surface-muted" pendingText="Salvando...">{settings.ask_from ? 'Desligar perguntas' : 'Ligar perguntas'}</SubmitButton>
+              </form>
+            </div>
+          )}
         </Card>
       )}
 

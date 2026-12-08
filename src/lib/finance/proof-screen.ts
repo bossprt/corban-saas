@@ -26,6 +26,10 @@ export function candidateBills<T extends { counterpart: string | null; amount: s
     .sort((a, b) => a.due_on.localeCompare(b.due_on))
 }
 
+// A receipt being asked about on Telegram stands, on the screen, for what it would otherwise be.
+export const screenStatus = (p: { status: string; reason: string | null }) =>
+  p.status !== 'asking' ? p.status : p.reason === 'amount_mismatch' ? 'doubt' : 'no_entry'
+
 export function proofActions(p: { status: string; reason: string | null }) {
   const cameBack = p.reason === 'returned' || p.reason === 'returned_after_settle'
   return { canSettle: !cameBack, dismissLabel: p.reason === 'returned_after_settle' ? 'Descartar aviso' : 'Descartar' }

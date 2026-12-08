@@ -1,10 +1,12 @@
 -- Automatic settlement of payables from the receipt of a Pix sent (design v2, approved 03/12/2026).
 --
 -- A program in the owner's Google account reads the bank e-mail and sends receipts of registered receivers with a key
--- that can do nothing else. All decisions are here: it settles only when exactly one open manual payable of that supplier
+-- that can do nothing else. With questions turned on, it also sends receipts of receivers not yet known, and what the
+-- rule cannot decide is asked to the owner's private Telegram chat. All decisions are here: it settles only when exactly one open manual payable of that supplier
 -- has that value (overdue, or due within 10 days of the Pix); anything unsure waits for a signed-in person.
--- It starts in rehearsal (says what it would do, writes nothing). It never creates, changes the value of, cancels or
--- deletes an entry. CPF, Pix key, agency and account of the receiver are never stored.
+-- It starts in rehearsal (says what it would do, moves no money). On its own it never creates, changes the value of,
+-- cancels or deletes an entry; an entry is created only from the owner's answer. CPF, Pix key, agency and account of the
+-- receiver are never stored.
 
 -- 1. Names ------------------------------------------------------------------------------------------------------------
 
@@ -37,6 +39,8 @@ create table public.fin_proof_settings (
   telegram_chat_id text check (telegram_chat_id is null or telegram_chat_id ~ '^-?[0-9]{5,20}$'),
   -- When the last notice did not arrive (null: it arrived, or nothing was sent yet). No content is kept.
   notice_failed_at timestamptz,
+  -- Day the questions on Telegram were turned on (null: off). Older Pix are never asked about.
+  ask_from date,
   updated_by uuid,
   updated_at timestamptz not null default now(),
   foreign key (organization_id, bank_account_id) references public.fin_bank_accounts (organization_id, id),
@@ -69,18 +73,26 @@ create table public.fin_payment_proofs (
   api_key_id uuid not null references public.api_keys(id) on delete restrict,
   message_id text not null check (length(message_id) between 1 and 64),
   kind text not null check (kind in ('sent', 'returned')),
-  payee_name text not null check (length(payee_name) between 2 and 120),
-  payee_key text not null check (length(payee_key) >= 2),
+  -- Empty only for a Pix the owner said is personal: nothing about it is kept.
+  payee_name text check (length(payee_name) between 2 and 120),
+  payee_key text check (length(payee_key) >= 2),
   cnpj text check (cnpj is null or cnpj ~ '^[0-9]{14}$'),
-  amount numeric(15,2) not null check (amount > 0),
+  amount numeric(15,2) check (amount > 0),
   paid_on date not null,
   received_at timestamptz not null,
-  status text not null check (status in ('settled', 'doubt', 'no_entry', 'approved', 'dismissed', 'returned')),
+  status text not null check (status in ('settled', 'doubt', 'no_entry', 'approved', 'dismissed', 'returned', 'asking', 'personal', 'rehearsed')),
   reason text check (reason is null or reason ~ '^[a-z_]{3,40}$'),
   entry_id uuid,
   created_at timestamptz not null default now(),
   resolved_by uuid,
   resolved_at timestamptz,
+  -- The question waiting on Telegram: what is being asked, the choices offered (ids), the message that carries it.
+  ask_step text check (ask_step in ('company', 'dup', 'bill', 'account', 'text')),
+  options uuid[],
+  ask_message_id bigint,
+  asked_at timestamptz,
+  check (case when status = 'personal' then payee_name is null and payee_key is null and cnpj is null and amount is null
+              else payee_name is not null and payee_key is not null and amount is not null end),
   unique (organization_id, message_id),
   foreign key (organization_id, entry_id) references public.fin_entries (organization_id, id)
 );
@@ -162,15 +174,44 @@ begin
   if not exists (select 1 from public.fin_bank_accounts b where b.id = p_bank_account and b.organization_id = p_org and b.is_active) then
     raise exception 'fin_bank_account_invalid';
   end if;
+  -- Another chat: what is still waiting is asked again there.
+  update public.fin_payment_proofs p set ask_message_id = null, asked_at = null
+  where p.organization_id = p_org and p.ask_step is not null
+    and exists (select 1 from public.fin_proof_settings s where s.organization_id = p_org and s.telegram_chat_id is distinct from v_chat);
   insert into public.fin_proof_settings as s (organization_id, mode, bank_account_id, start_on, telegram_chat_id, updated_by)
   values (p_org, v_mode, p_bank_account, case when v_mode = 'live' then v_today end, v_chat, auth.uid())
   on conflict (organization_id) do update
   set mode = excluded.mode, bank_account_id = excluded.bank_account_id,
       start_on = case when excluded.mode = 'live' then coalesce(s.start_on, excluded.start_on) end,
-      telegram_chat_id = excluded.telegram_chat_id, notice_failed_at = null, updated_by = excluded.updated_by, updated_at = now();
+      telegram_chat_id = excluded.telegram_chat_id, notice_failed_at = null, updated_by = excluded.updated_by, updated_at = now(),
+      -- Only a private chat (a positive number) can answer: a group turns the questions off.
+      ask_from = case when excluded.telegram_chat_id ~ '^[0-9]+$' then s.ask_from end;
 end
 $$;
 
+create or replace function public.fin_set_proof_asking(p_org uuid, p_on boolean)
+returns void
+language plpgsql
+security definer
+set search_path to ''
+as $$
+declare s public.fin_proof_settings%rowtype;
+begin
+  if auth.uid() is null or private.caller_role_in(p_org) is distinct from 'admin' or not public.has_permission(p_org, 'financeiro.edit') then
+    raise exception 'not_authorized';
+  end if;
+  select * into s from public.fin_proof_settings where organization_id = p_org for update;
+  if s.organization_id is null then raise exception 'fin_proof_settings_invalid'; end if;
+  if p_on and coalesce(s.telegram_chat_id, '') !~ '^[0-9]{5,20}$' then raise exception 'fin_proof_private_chat_required'; end if;
+  update public.fin_proof_settings
+  set ask_from = case when p_on then coalesce(ask_from, (now() at time zone 'America/Sao_Paulo')::date) end,
+      updated_by = auth.uid(), updated_at = now()
+  where organization_id = p_org;
+end
+$$;
+
+revoke all on function public.fin_set_proof_asking(uuid, boolean) from public, anon;
+grant execute on function public.fin_set_proof_asking(uuid, boolean) to authenticated;
 revoke all on function public.fin_save_payee_link(uuid, uuid, text, text, text, boolean) from public, anon;
 grant execute on function public.fin_save_payee_link(uuid, uuid, text, text, text, boolean) to authenticated;
 revoke all on function public.fin_save_proof_settings(uuid, uuid, text, text) from public, anon;
@@ -303,8 +344,8 @@ begin
 end
 $$;
 
--- Settles the bill of a stored receipt on the Pix date, without a person (the history says so). Value never changes.
-create or replace function private.fin_settle_by_proof(p_entry uuid, p_bank uuid, p_proof uuid)
+-- Settles the bill of a stored receipt on the Pix date, without a signed-in person (the history says so). Value never changes.
+create or replace function private.fin_settle_by_proof(p_entry uuid, p_bank uuid, p_proof uuid, p_via text default null)
 returns void
 language plpgsql
 security definer
@@ -324,9 +365,73 @@ begin
   set status = 'settled', settled_on = f.paid_on, bank_account_id = p_bank, interest = 0, discount = 0, updated_at = now()
   where id = e.id;
   perform private.fin_event(e.organization_id, e.id, 'settled', jsonb_build_object('on', f.paid_on, 'bank', p_bank,
-    'paid', e.amount, 'interest', 0, 'discount', 0, 'auto', true, 'proof', f.id, 'payee', f.payee_name, 'email_at', f.received_at), null);
+    'paid', e.amount, 'interest', 0, 'discount', 0, 'auto', true, 'proof', f.id, 'payee', f.payee_name, 'email_at', f.received_at)
+    || case when p_via is null then '{}'::jsonb else jsonb_build_object('via', p_via) end, null);
 end
 $$;
+
+-- Helpers of the questions ---------------------------------------------------------------------------------------------
+
+create or replace function private.fin_proof_known(p_org uuid, p_payee_key text, p_cnpj text)
+returns boolean language sql stable security definer set search_path to '' as $$
+  select exists (select 1 from public.fin_payee_links l where l.organization_id = p_org and l.is_active
+                 and (l.cnpj = p_cnpj or (l.payee_key = p_payee_key and (l.cnpj is null or p_cnpj is null))))
+$$;
+
+-- Open bills of exactly that value: of the registered supplier, or of anyone when the receiver is not known yet.
+create or replace function private.fin_proof_bills(p_proof uuid)
+returns uuid[] language sql stable security definer set search_path to '' as $$
+  select coalesce(array_agg(x.id order by x.due_on, x.id), '{}') from (
+    select e.id, e.due_on from public.fin_payment_proofs f
+    join public.fin_entries e on e.organization_id = f.organization_id and e.amount = f.amount
+    join public.fin_chart_accounts a on a.organization_id = e.organization_id and a.id = e.account_id
+    where f.id = p_proof and e.direction = 'out' and e.source = 'manual' and e.status = 'open' and a.system_key is distinct from 'payout'
+      and (not private.fin_proof_known(f.organization_id, f.payee_key, f.cnpj)
+           or exists (select 1 from public.fin_payee_links l where l.organization_id = f.organization_id and l.is_active
+                      and (l.cnpj = f.cnpj or (l.payee_key = f.payee_key and (l.cnpj is null or f.cnpj is null)))
+                      and l.counterpart_key = private.fin_norm_name(e.counterpart)))
+    order by e.due_on, e.id limit 6
+  ) x
+$$;
+
+create or replace function private.fin_proof_bill_list(p_ids uuid[])
+returns jsonb language sql stable security definer set search_path to '' as $$
+  select coalesce(jsonb_agg(jsonb_build_object('description', e.description, 'amount', e.amount::text, 'due_on', e.due_on) order by o.ord), '[]'::jsonb)
+  from unnest(p_ids) with ordinality o(id, ord) join public.fin_entries e on e.id = o.id
+$$;
+
+-- The four expense accounts this company uses the most.
+create or replace function private.fin_proof_accounts(p_org uuid)
+returns uuid[] language sql stable security definer set search_path to '' as $$
+  select coalesce(array_agg(x.id order by x.used desc, x.code), '{}') from (
+    select a.id, a.code, (select count(*) from public.fin_entries e where e.organization_id = p_org and e.account_id = a.id
+                          and e.direction = 'out' and e.source = 'manual' and e.created_at > now() - interval '365 days') as used
+    from public.fin_chart_accounts a
+    where a.organization_id = p_org and a.is_active and not a.is_group and a.system_key is distinct from 'payout'
+      and a.kind in ('expense', 'cost', 'financial_expense')
+    order by used desc, a.code limit 4
+  ) x
+$$;
+
+-- Remembers who this receiver is, from the owner's answer.
+create or replace function private.fin_proof_register(p_proof uuid, p_counterpart text)
+returns void language plpgsql security definer set search_path to '' as $$
+declare f public.fin_payment_proofs%rowtype; v_supplier text;
+begin
+  select * into f from public.fin_payment_proofs where id = p_proof;
+  v_supplier := private.fin_clean_name(p_counterpart);
+  if length(private.fin_norm_name(v_supplier)) < 2 or length(v_supplier) > 120 then v_supplier := f.payee_name; end if;
+  insert into public.fin_payee_links (organization_id, payee_name, payee_key, cnpj, counterpart, counterpart_key)
+  values (f.organization_id, f.payee_name, f.payee_key, f.cnpj, v_supplier, private.fin_norm_name(v_supplier))
+  on conflict (organization_id, payee_key, (coalesce(cnpj, '')), counterpart_key) do update set is_active = true, updated_at = now();
+end
+$$;
+
+revoke all on function private.fin_proof_known(uuid, text, text) from public;
+revoke all on function private.fin_proof_bills(uuid) from public;
+revoke all on function private.fin_proof_bill_list(uuid[]) from public;
+revoke all on function private.fin_proof_accounts(uuid) from public;
+revoke all on function private.fin_proof_register(uuid, text) from public;
 
 -- 6. The two entrances of the key (server only) -------------------------------------------------------------------------
 
@@ -379,6 +484,7 @@ begin
   v_org := (k->>'org')::uuid;
   return jsonb_build_object(
     'mode', (select s.mode from public.fin_proof_settings s where s.organization_id = v_org),
+    'ask_from', (select s.ask_from from public.fin_proof_settings s where s.organization_id = v_org),
     'fingerprints', coalesce((
       select jsonb_agg(h order by h) from (
         select distinct encode(extensions.digest(x.v, 'sha256'), 'hex') as h
@@ -421,6 +527,11 @@ declare
   v_proof uuid;
   v_outcome text;
   v_reason text;
+  v_today date := (now() at time zone 'America/Sao_Paulo')::date;
+  v_askable boolean;
+  v_ask jsonb := '[]'::jsonb;
+  v_bills uuid[];
+  v_questions jsonb := '[]'::jsonb;
 begin
   k := private.fin_proof_key(p_key, 'proofs.ingest');
   if k ? 'error' then return k; end if;
@@ -482,11 +593,24 @@ begin
       end if;
       select * into d from private.fin_proof_decide(v_org, v_item->>'message_id', v_item->>'payee_key', v_item->>'cnpj',
         (v_item->>'amount')::numeric, (v_item->>'paid_on')::date, v_batch);
+      -- Questions are only about Pix sent from the day they were turned on.
+      v_askable := s.ask_from is not null and v_item->>'kind' = 'sent'
+        and (v_item->>'paid_on')::date between s.ask_from and v_today
+        and (s.mode <> 'live' or (v_item->>'paid_on')::date >= s.start_on);
       if d.outcome = 'ignored' then
-        v_status[i] := 'ignored';
+        if v_askable and not private.fin_proof_known(v_org, v_item->>'payee_key', v_item->>'cnpj') then
+          v_status[i] := 'received';
+          v_ask := v_ask || (v_item || jsonb_build_object('reason', 'unknown_payee'));
+        else
+          v_status[i] := 'ignored';
+        end if;
         continue;
       end if;
       v_status[i] := 'received';
+      if v_askable and (d.outcome = 'no_entry' or d.reason = 'amount_mismatch') then
+        v_ask := v_ask || (v_item || jsonb_build_object('reason', coalesce(d.reason, 'no_entry')));
+        continue;
+      end if;
 
       v_outcome := case when v_item->>'kind' = 'returned' then 'returned' else d.outcome end;
       v_reason := case when v_item->>'kind' = 'returned' then null else d.reason end;
@@ -502,11 +626,11 @@ begin
         for f in
           update public.fin_payment_proofs p
           set status = 'doubt', reason = case when p.status in ('settled', 'approved') then 'returned_after_settle' else 'returned' end,
-              resolved_by = null, resolved_at = null
+              resolved_by = null, resolved_at = null, ask_step = null
           where p.organization_id = v_org and p.kind = 'sent' and p.amount = (v_item->>'amount')::numeric
             and p.paid_on between (v_item->>'paid_on')::date - 7 and (v_item->>'paid_on')::date
             and (p.payee_key = v_item->>'payee_key' or p.cnpj = v_item->>'cnpj')
-            and p.status in ('settled', 'approved', 'doubt', 'no_entry')
+            and p.status in ('settled', 'approved', 'doubt', 'no_entry', 'asking')
             and coalesce(p.reason, '') not in ('returned', 'returned_after_settle')
           returning p.reason, p.payee_name, p.amount, p.paid_on
         loop
@@ -524,6 +648,11 @@ begin
           update public.fin_payment_proofs set status = 'doubt', reason = v_reason, entry_id = null where id = v_proof;
         end;
       end if;
+      -- Which bill: asked with buttons instead of announced (only where the receipt is kept).
+      if v_askable and s.mode = 'live' and v_outcome = 'doubt' and v_reason in ('multiple', 'due_later') then
+        update public.fin_payment_proofs set ask_step = 'bill' where id = v_proof;
+        continue;
+      end if;
       if s.mode = 'live' or not (v_item->>'seen')::boolean then
         v_notice := v_notice || jsonb_build_object('outcome', v_outcome, 'reason', v_reason, 'payee', v_item->>'payee_name',
                                                    'amount', v_item->>'amount', 'paid_on', v_item->>'paid_on');
@@ -533,11 +662,38 @@ begin
   exception when sqlstate 'RH001' then null;  -- the variables keep the answer; the writes are undone
   end;
 
+  -- What is asked stays recorded even in rehearsal: the answer needs it. It moves no money.
+  insert into public.fin_payment_proofs (organization_id, api_key_id, message_id, kind, payee_name, payee_key, cnpj, amount,
+                                         paid_on, received_at, status, reason, ask_step)
+  select v_org, v_key_id, a->>'message_id', 'sent', a->>'payee_name', a->>'payee_key', a->>'cnpj', (a->>'amount')::numeric,
+         (a->>'paid_on')::date, (a->>'received_at')::timestamptz, 'asking', a->>'reason', 'company'
+  from jsonb_array_elements(v_ask) a
+  on conflict (organization_id, message_id) do nothing;
+
+  -- Every question not delivered yet, from its beginning (a follow-up that did not arrive starts over).
+  if s.ask_from is not null then
+    for f in
+      select p.id, p.status, p.payee_name, p.amount, p.paid_on from public.fin_payment_proofs p
+      where p.organization_id = v_org and p.ask_step is not null and p.ask_message_id is null
+        and (p.asked_at is null or p.asked_at < now() - interval '2 minutes')
+      order by p.paid_on, p.received_at limit 20
+    loop
+      v_bills := case when f.status = 'doubt' then private.fin_proof_bills(f.id) end;
+      update public.fin_payment_proofs
+      set ask_step = case when f.status = 'doubt' then 'bill' else 'company' end, options = v_bills
+      where id = f.id;
+      v_questions := v_questions || jsonb_build_object('proof_id', f.id, 'step', case when f.status = 'doubt' then 'bill' else 'company' end,
+        'payee', f.payee_name, 'amount', f.amount::text, 'paid_on', f.paid_on,
+        'bills', case when v_bills is not null then private.fin_proof_bill_list(v_bills) end);
+    end loop;
+  end if;
+
   return jsonb_build_object(
     'mode', s.mode,
     'results', (select jsonb_agg(jsonb_build_object('message_id', x.item->>'message_id', 'status', v_status[x.ord]) order by x.ord)
                 from unnest(v_items) with ordinality x(item, ord)),
-    'notice', jsonb_build_object('chat_id', s.telegram_chat_id, 'items', v_notice));
+    'notice', jsonb_build_object('chat_id', s.telegram_chat_id, 'items', v_notice),
+    'questions', v_questions);
 end
 $$;
 
@@ -559,12 +715,231 @@ revoke all on function public.api_note_proof_notice(text, boolean) from public, 
 grant execute on function public.api_note_proof_notice(text, boolean) to service_role;
 
 revoke all on function private.fin_proof_decide(uuid, text, text, text, numeric, date, jsonb) from public;
-revoke all on function private.fin_settle_by_proof(uuid, uuid, uuid) from public;
+revoke all on function private.fin_settle_by_proof(uuid, uuid, uuid, text) from public;
 revoke all on function private.fin_proof_key(text, text) from public;
 revoke all on function public.api_payee_fingerprints(text) from public, anon, authenticated;
 grant execute on function public.api_payee_fingerprints(text) to service_role;
 revoke all on function public.api_ingest_payment_proofs(text, jsonb) from public, anon, authenticated;
 grant execute on function public.api_ingest_payment_proofs(text, jsonb) to service_role;
+
+-- Answers from Telegram (server only) ----------------------------------------------------------------------------------
+
+create or replace function public.api_note_proof_question(p_chat text, p_proof uuid, p_message_id bigint)
+returns void language sql security definer set search_path to '' as $$
+  update public.fin_payment_proofs f set ask_message_id = p_message_id
+  from public.fin_proof_settings s
+  where f.id = p_proof and s.organization_id = f.organization_id and s.telegram_chat_id = p_chat and f.ask_step is not null
+$$;
+
+-- One tap or one line of text. The server has already checked that it came from Telegram and from the person of that
+-- private chat; here the chat must be the company's. p_proof is null for typed words (found by the message replied to,
+-- or the last one waiting). Anything that does not fit answers 'gone', without saying why.
+create or replace function public.api_answer_proof(p_chat text, p_proof uuid, p_action text, p_index integer, p_text text, p_reply_to bigint)
+returns jsonb
+language plpgsql
+security definer
+set search_path to ''
+set "TimeZone" to 'America/Sao_Paulo'
+as $$
+declare
+  f public.fin_payment_proofs%rowtype;
+  s public.fin_proof_settings%rowtype;
+  e public.fin_entries%rowtype;
+  v_id uuid := p_proof;
+  v_org uuid;
+  v_known boolean;
+  v_live boolean;
+  v_next text;
+  v_ids uuid[];
+  v_account uuid;
+  v_account_name text;
+  v_words text;
+  v_description text;
+  v_supplier text;
+  v_entry uuid;
+  v_registered text;
+begin
+  if coalesce(p_chat, '') !~ '^[0-9]{5,20}$' then return jsonb_build_object('result', 'gone'); end if;
+  if v_id is null and p_action = 'text' then
+    select p.id into v_id from public.fin_payment_proofs p
+    join public.fin_proof_settings c on c.organization_id = p.organization_id
+    where c.telegram_chat_id = p_chat and c.ask_from is not null and p.ask_step = 'text'
+      and (p_reply_to is null or p.ask_message_id = p_reply_to)
+    order by p.asked_at desc limit 1;
+  end if;
+  select p.organization_id into v_org from public.fin_payment_proofs p where p.id = v_id;
+  if v_org is null then return jsonb_build_object('result', 'gone'); end if;
+  -- The same lock as the receipts: one change at a time per company.
+  perform pg_advisory_xact_lock(hashtextextended('fin_proofs:' || v_org::text, 0));
+  select * into f from public.fin_payment_proofs where id = v_id for update;
+  select * into s from public.fin_proof_settings where organization_id = v_org;
+  if f.ask_step is null or s.ask_from is null or s.telegram_chat_id is distinct from p_chat
+     or exists (select 1 from public.api_keys k where k.id = f.api_key_id and k.revoked_at is not null)
+     or not coalesce(case f.ask_step
+          when 'company' then p_action in ('company', 'personal')
+          when 'dup' then p_action in ('dup_same', 'dup_other', 'personal')
+          when 'bill' then p_action in ('bill', 'none')
+          when 'account' then p_action in ('account', 'other')
+          when 'text' then p_action in ('text', 'account', 'other')
+        end, false) then
+    return jsonb_build_object('result', 'gone');
+  end if;
+  if not exists (select 1 from public.organization_modules m where m.organization_id = v_org and m.module_key = 'financeiro' and m.enabled)
+     or not exists (select 1 from public.organizations o where o.id = v_org and coalesce(o.is_active, true))
+     or coalesce((private.billing_summary(v_org) ->> 'blocked')::boolean, false) then
+    return jsonb_build_object('result', 'blocked');
+  end if;
+  v_known := private.fin_proof_known(v_org, f.payee_key, f.cnpj);
+  v_live := s.mode = 'live';
+
+  if p_action = 'personal' then
+    if f.status <> 'asking' then return jsonb_build_object('result', 'gone'); end if;
+    update public.fin_payment_proofs
+    set status = 'personal', payee_name = null, payee_key = null, cnpj = null, amount = null, options = null,
+        ask_step = null, ask_message_id = null, resolved_at = now()
+    where id = f.id;
+    return jsonb_build_object('result', 'personal');
+  elsif p_action = 'company' then
+    -- The same value already recorded as paid around that day: shown before anything new is recorded.
+    select * into e from public.fin_entries x
+    where x.organization_id = v_org and x.direction = 'out' and x.source = 'manual' and x.status = 'settled'
+      and x.amount + x.interest - x.discount = f.amount and x.settled_on between f.paid_on - 3 and f.paid_on + 3
+      and not exists (select 1 from public.fin_payment_proofs p where p.organization_id = v_org and p.entry_id = x.id)
+    order by abs(x.settled_on - f.paid_on), x.id limit 1;
+    if e.id is not null then
+      update public.fin_payment_proofs set ask_step = 'dup', options = array[e.id], ask_message_id = null, asked_at = now() where id = f.id;
+      return jsonb_build_object('result', 'dup', 'proof_id', f.id,
+        'entry', jsonb_build_object('description', e.description, 'amount', f.amount::text, 'on', e.settled_on));
+    end if;
+    v_next := 'bill';
+  elsif p_action = 'dup_other' then
+    v_next := 'bill';
+  elsif p_action = 'dup_same' then
+    select * into e from public.fin_entries x where x.id = f.options[1] and x.organization_id = v_org;
+    if e.id is not null and not v_known then perform private.fin_proof_register(f.id, e.counterpart); end if;
+    update public.fin_payment_proofs set status = 'dismissed', options = null, ask_step = null, resolved_at = now() where id = f.id;
+    return jsonb_build_object('result', 'kept');
+  elsif p_action = 'none' then
+    if f.status = 'doubt' then
+      update public.fin_payment_proofs set ask_step = null, options = null where id = f.id;
+      return jsonb_build_object('result', 'kept');
+    end if;
+    v_next := 'account';
+  elsif p_action = 'other' then
+    update public.fin_payment_proofs set ask_step = 'text', ask_message_id = null, asked_at = now() where id = f.id;
+    return jsonb_build_object('result', 'text', 'proof_id', f.id);
+  elsif p_action = 'bill' then
+    v_entry := f.options[p_index + 1];
+    if v_entry is null then return jsonb_build_object('result', 'gone'); end if;
+    if not (v_entry = any (private.fin_proof_bills(f.id))) then
+      v_next := 'bill';  -- settled or changed meanwhile: offer what is open now
+    else
+      select * into e from public.fin_entries x where x.id = v_entry and x.organization_id = v_org for update;
+      if v_live then
+        begin
+          perform private.fin_settle_by_proof(e.id, s.bank_account_id, f.id, 'telegram');
+        exception when others then return jsonb_build_object('result', 'failed');
+        end;
+      end if;
+      if not v_known then
+        perform private.fin_proof_register(f.id, e.counterpart);
+        v_registered := f.payee_name;
+      end if;
+      update public.fin_payment_proofs
+      set status = case when v_live then 'approved' else 'rehearsed' end, entry_id = case when v_live then e.id end,
+          options = null, ask_step = null, resolved_at = now()
+      where id = f.id;
+      return jsonb_build_object('result', 'settled', 'rehearsal', not v_live, 'description', e.description,
+        'amount', f.amount::text, 'on', f.paid_on, 'registered', v_registered);
+    end if;
+  elsif p_action = 'account' then
+    -- In the words step the buttons of the accounts are still on the screen.
+    v_account := case when f.ask_step = 'text' then (private.fin_proof_accounts(v_org))[p_index + 1] else f.options[p_index + 1] end;
+    if v_account is null then return jsonb_build_object('result', 'gone'); end if;
+  elsif p_action = 'text' then
+    v_words := private.fin_clean_name(p_text);
+    select a.id into v_account from public.fin_chart_accounts a
+    where a.organization_id = v_org and a.is_active and not a.is_group and a.system_key is distinct from 'payout'
+      and a.kind in ('expense', 'cost', 'financial_expense') and private.fin_norm_name(a.name) = private.fin_norm_name(v_words)
+    order by a.code limit 1;
+    if v_account is not null then
+      v_words := null;  -- the words were the name of an account
+    else
+      select a.id into v_account from public.fin_chart_accounts a
+      where a.organization_id = v_org and a.is_active and not a.is_group and a.system_key is distinct from 'payout'
+        and a.kind = 'expense' and private.fin_norm_name(a.name) like 'OUTR%'
+      order by (private.fin_norm_name(a.name) = 'OUTRAS DESPESAS') desc, a.code limit 1;
+      if v_account is null or length(v_words) not between 3 and 120 then
+        update public.fin_payment_proofs set ask_message_id = null, asked_at = now() where id = f.id;
+        return jsonb_build_object('result', 'text_invalid', 'proof_id', f.id);
+      end if;
+    end if;
+  end if;
+
+  if v_next = 'bill' then
+    v_ids := private.fin_proof_bills(f.id);
+    if cardinality(v_ids) > 0 then
+      update public.fin_payment_proofs set ask_step = 'bill', options = v_ids, ask_message_id = null, asked_at = now() where id = f.id;
+      return jsonb_build_object('result', 'bill', 'proof_id', f.id, 'bills', private.fin_proof_bill_list(v_ids));
+    end if;
+    if f.status = 'doubt' then
+      update public.fin_payment_proofs set ask_step = null, options = null where id = f.id;
+      return jsonb_build_object('result', 'kept');
+    end if;
+    v_next := 'account';
+  end if;
+  if v_next = 'account' then
+    v_ids := private.fin_proof_accounts(v_org);
+    update public.fin_payment_proofs set ask_step = 'account', options = v_ids, ask_message_id = null, asked_at = now() where id = f.id;
+    return jsonb_build_object('result', 'account', 'proof_id', f.id,
+      'accounts', (select coalesce(jsonb_agg(a.name order by o.ord), '[]'::jsonb)
+                   from unnest(v_ids) with ordinality o(id, ord) join public.fin_chart_accounts a on a.id = o.id),
+      -- A registered supplier with an open bill of another value: that one is resolved on the screen.
+      'other_open', v_known and exists (
+        select 1 from public.fin_entries x
+        join public.fin_payee_links l on l.organization_id = x.organization_id and l.is_active and l.counterpart_key = private.fin_norm_name(x.counterpart)
+        where x.organization_id = v_org and x.direction = 'out' and x.source = 'manual' and x.status = 'open'
+          and (l.cnpj = f.cnpj or (l.payee_key = f.payee_key and (l.cnpj is null or f.cnpj is null)))));
+  end if;
+
+  -- Only a chosen account or typed words reach here: record the payment as already made, on the Pix date.
+  if v_account is null or f.paid_on > current_date then return jsonb_build_object('result', 'gone'); end if;
+  select a.name into v_account_name from public.fin_chart_accounts a where a.id = v_account and a.organization_id = v_org;
+  select l.counterpart into v_supplier from public.fin_payee_links l
+  where l.organization_id = v_org and l.is_active and (l.cnpj = f.cnpj or (l.payee_key = f.payee_key and (l.cnpj is null or f.cnpj is null)))
+  order by l.created_at, l.id limit 1;
+  v_description := coalesce(v_words, left('Pix para ' || f.payee_name, 200));
+  v_entry := null;
+  if v_live then
+    begin
+      perform private.fin_check_refs(v_org, v_account, null, s.bank_account_id);
+      insert into public.fin_entries (organization_id, direction, status, description, account_id, counterpart, amount, due_on, competence_on,
+                                      settled_on, bank_account_id, source)
+      values (v_org, 'out', 'settled', v_description, v_account, coalesce(v_supplier, f.payee_name), f.amount, f.paid_on, f.paid_on,
+              f.paid_on, s.bank_account_id, 'manual')
+      returning id into v_entry;
+    exception when others then return jsonb_build_object('result', 'failed');
+    end;
+    perform private.fin_event(v_org, v_entry, 'created', jsonb_build_object('amount', f.amount, 'via', 'telegram', 'proof', f.id), null);
+    perform private.fin_event(v_org, v_entry, 'settled', jsonb_build_object('on', f.paid_on, 'bank', s.bank_account_id, 'paid', f.amount,
+      'auto', true, 'via', 'telegram', 'proof', f.id, 'payee', f.payee_name, 'email_at', f.received_at), null);
+  end if;
+  if not v_known then
+    perform private.fin_proof_register(f.id, f.payee_name);
+    v_registered := f.payee_name;
+  end if;
+  update public.fin_payment_proofs
+  set status = case when v_live then 'approved' else 'rehearsed' end, entry_id = v_entry, options = null, ask_step = null, resolved_at = now()
+  where id = f.id;
+  return jsonb_build_object('result', 'created', 'rehearsal', not v_live, 'account', v_account_name, 'description', v_description,
+    'amount', f.amount::text, 'on', f.paid_on, 'registered', v_registered);
+end
+$$;
+
+revoke all on function public.api_note_proof_question(text, uuid, bigint) from public, anon, authenticated;
+grant execute on function public.api_note_proof_question(text, uuid, bigint) to service_role;
+revoke all on function public.api_answer_proof(text, uuid, text, integer, text, bigint) from public, anon, authenticated;
+grant execute on function public.api_answer_proof(text, uuid, text, integer, text, bigint) to service_role;
 
 -- 7. What was left in doubt: only a signed-in person decides --------------------------------------------------------------
 
@@ -580,7 +955,7 @@ declare f public.fin_payment_proofs%rowtype;
 begin
   select * into f from public.fin_payment_proofs where id = p_proof for update;
   if f.id is null or auth.uid() is null or not public.has_permission(f.organization_id, 'financeiro.edit') then raise exception 'not_authorized'; end if;
-  if f.kind <> 'sent' or f.status not in ('doubt', 'no_entry') or coalesce(f.reason, '') in ('returned', 'returned_after_settle') then
+  if f.kind <> 'sent' or f.status not in ('doubt', 'no_entry', 'asking') or coalesce(f.reason, '') in ('returned', 'returned_after_settle') then
     raise exception 'fin_proof_not_pending';
   end if;
   if not exists (
@@ -593,7 +968,7 @@ begin
   end if;
   perform public.fin_settle_entry(p_entry, f.paid_on,
     (select s.bank_account_id from public.fin_proof_settings s where s.organization_id = f.organization_id));
-  update public.fin_payment_proofs set status = 'approved', entry_id = p_entry, resolved_by = auth.uid(), resolved_at = now() where id = f.id;
+  update public.fin_payment_proofs set status = 'approved', entry_id = p_entry, ask_step = null, resolved_by = auth.uid(), resolved_at = now() where id = f.id;
 end
 $$;
 
@@ -607,8 +982,8 @@ declare f public.fin_payment_proofs%rowtype;
 begin
   select * into f from public.fin_payment_proofs where id = p_proof for update;
   if f.id is null or auth.uid() is null or not public.has_permission(f.organization_id, 'financeiro.edit') then raise exception 'not_authorized'; end if;
-  if f.status not in ('doubt', 'no_entry') then raise exception 'fin_proof_not_pending'; end if;
-  update public.fin_payment_proofs set status = 'dismissed', resolved_by = auth.uid(), resolved_at = now() where id = f.id;
+  if f.status not in ('doubt', 'no_entry', 'asking') then raise exception 'fin_proof_not_pending'; end if;
+  update public.fin_payment_proofs set status = 'dismissed', ask_step = null, resolved_by = auth.uid(), resolved_at = now() where id = f.id;
 end
 $$;
 

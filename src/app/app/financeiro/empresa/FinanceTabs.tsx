@@ -15,7 +15,7 @@ const TABS = [
 export async function FinanceTabs({ current }: { current: string }) {
   // How many Pix receipts wait for a person; a failed count only hides the number.
   const { supabase, organization } = await requireAppContext()
-  const { count } = await supabase.from('fin_payment_proofs').select('id', { count: 'exact', head: true }).eq('organization_id', organization.id).in('status', ['doubt', 'no_entry'])
+  const { count } = await supabase.from('fin_payment_proofs').select('id', { count: 'exact', head: true }).eq('organization_id', organization.id).in('status', ['doubt', 'no_entry', 'asking'])
   return (
     <nav aria-label="Financeiro da empresa" className="mb-5 flex flex-wrap gap-1.5">
       {TABS.map(t => (

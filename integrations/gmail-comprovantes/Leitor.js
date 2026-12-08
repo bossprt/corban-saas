@@ -14,6 +14,26 @@ function normName(s) {
   return cleanName(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim()
 }
 
+// The words of an e-mail written as a page: what is not shown goes away, a line or cell break becomes a space.
+function htmlToText(html) {
+  const NAMED = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
+  const MARKS = { acute: '\u0301', grave: '\u0300', circ: '\u0302', tilde: '\u0303', uml: '\u0308', cedil: '\u0327' }
+  return String(html)
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<(head|style|script|title)\b[\s\S]*?<\/\1\s*>/gi, ' ')
+    .replace(/<\/?(?:br|p|div|tr|td|th|table|tbody|li|ul|ol|h[1-6])\b[^>]*>/gi, ' ')
+    .replace(/<[a-z\/!][^>]*>/gi, '')
+    .replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{2,8});/gi, (whole, name) => {
+      if (name[0] === '#') {
+        const code = name[1] === 'x' || name[1] === 'X' ? parseInt(name.slice(2), 16) : Number(name.slice(1))
+        return code <= 0x10ffff ? String.fromCodePoint(code) : whole
+      }
+      const accented = /^([a-z])(acute|grave|circ|tilde|uml|cedil)$/i.exec(name)
+      if (accented) return (accented[1] + MARKS[accented[2].toLowerCase()]).normalize('NFC')
+      return NAMED[name.toLowerCase()] || whole
+    })
+}
+
 // The text of the e-mail in one line, without the invisible characters a page may carry.
 function oneLine(body) {
   return String(body).replace(/[\u200b-\u200d\ufeff\u00ad]/g, '').replace(/\s+/g, ' ')
@@ -78,4 +98,4 @@ function isRegistered(proof, fingerprints, sha256Hex) {
   return fingerprints.has(sha256Hex(`name:${normName(proof.payee)}`)) || (!!proof.cnpj && fingerprints.has(sha256Hex(`cnpj:${proof.cnpj}`)))
 }
 
-if (typeof module !== 'undefined') module.exports = { cleanName, normName, parseProof, parseReceived, isAuthenticC6, isRegistered }
+if (typeof module !== 'undefined') module.exports = { cleanName, normName, htmlToText, parseProof, parseReceived, isAuthenticC6, isRegistered }

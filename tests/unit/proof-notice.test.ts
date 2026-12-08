@@ -40,7 +40,7 @@ test('proof notice: a Pix with no bill is called out', () => {
 })
 
 test('proof notice: every reason the database can give has words for the message and the screen', () => {
-  for (const reason of ['future_date', 'ambiguous_payee', 'duplicate_pix', 'returned', 'already_settled', 'multiple', 'due_later', 'amount_mismatch', 'settle_failed', 'returned_after_settle']) {
+  for (const reason of ['future_date', 'ambiguous_payee', 'duplicate_pix', 'returned', 'already_settled', 'multiple', 'due_later', 'amount_mismatch', 'settle_failed', 'returned_after_settle', 'unknown_payee', 'no_entry']) {
     assert.ok(PROOF_REASON_SHORT[reason], `short ${reason}`)
     assert.ok(PROOF_REASON_SCREEN[reason], `screen ${reason}`)
   }
@@ -172,7 +172,7 @@ test('receivers: gives back only the mode and the scrambled fingerprints', async
   const res = await listReceivers(get, d)
   assert.equal(res.status, 200)
   assert.equal(res.headers.get('cache-control'), 'no-store')
-  assert.deepEqual(await res.json(), { mode: 'rehearsal', fingerprints: ['ab'] })
+  assert.deepEqual(await res.json(), { mode: 'rehearsal', fingerprints: ['ab'], ask_from: null })
   assert.deepEqual(calls[1], { fn: 'api_payee_fingerprints', args: { p_key: KEY } })
   const none = await listReceivers(new Request('https://example.test/x'), d)
   assert.equal(none.status, 401)

@@ -18,7 +18,7 @@ Verificação local sem imprimir valores: `npm run preflight` (ou `npm run prefl
 ## Opcionais
 | Variável | Onde | Servidor-only? | Pública? | Exemplo | Se faltar |
 |---|---|---|---|---|---|
-| `TELEGRAM_BOT_TOKEN` | `lib/telegram.server.ts` (aviso da baixa automática por comprovante de Pix) | **SIM** | **NUNCA** | token do robô criado no Telegram (segredo) | nenhum aviso é enviado; os comprovantes são tratados normalmente |
+| `TELEGRAM_BOT_TOKEN` | `lib/telegram.server.ts` (avisos e perguntas da baixa automática por comprovante de Pix) | **SIM** | **NUNCA** | token de um robô usado **só pelo Corban** (segredo). Ligar as perguntas registra o endereço `/api/v1/telegram/webhook` nesse robô e substitui qualquer outro uso dele; o segredo do webhook é derivado do token, então trocar o token exige ligar as perguntas de novo | nenhum aviso nem pergunta é enviado e o webhook responde 404; os comprovantes são tratados normalmente |
 
 ## Fornecidas pela plataforma
 | Variável | Origem |

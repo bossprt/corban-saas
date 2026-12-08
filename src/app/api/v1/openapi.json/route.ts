@@ -192,9 +192,9 @@ const spec = {
     '/payment-proofs/receivers': {
       get: {
         summary: 'Recebedores cadastrados (embaralhados)',
-        description: 'Chave com uso "Comprovantes". Devolve o modo e o SHA-256 de cada recebedor ativo ("name:NOME" e "cnpj:NUMERO"), para o leitor enviar só os Pix deles.',
+        description: 'Chave com uso "Comprovantes". Devolve o modo e o SHA-256 de cada recebedor ativo ("name:NOME" e "cnpj:NUMERO"), para o leitor enviar os Pix deles. Quando ask_from vem preenchido, o sistema também pergunta no Telegram sobre os Pix desse dia em diante, e o leitor envia os de qualquer recebedor.',
         responses: {
-          '200': { description: 'mode e fingerprints' },
+          '200': { description: 'mode, fingerprints e ask_from (data ou null)' },
           '401': { description: 'Chave inválida ou revogada' },
           '402': { description: 'Mensalidade em atraso' },
           '403': { description: 'Chave sem escopo ou módulo desligado' },

@@ -47,19 +47,21 @@ Phase 3 (built and reviewed):
 08/12 (branch rebased on main, no behaviour change):
 - Open requirement, not built: ask on Telegram about what the system cannot settle and record it from the answer (unknown receiver, doubt, no open entry). Needs the owner's decisions first.
 - If answers come from Telegram, they must reach the server from Telegram itself (webhook with its secret and the company's chat), never through the receipts key.
-- Before the owner authorizes Google: try to reduce the script from full Gmail access to read-only.
+- Before the owner authorizes Google: try to reduce the script from full Gmail access to read-only. Done 08/12.
 
-## Phase 3b — questions on Telegram (design; build only after the owner's "pode fazer" on the mockup)
+## Phase 3b — questions on Telegram (built 08/12, local only)
 
-Owner, 08/12: for a receiver not yet known, ask on Telegram whether it is the company's. If it is, register it; if personal, leave it aside. Overall goal: once answered, record it in Corban and say so.
+Owner, 08/12: for a receiver not yet known, ask on Telegram whether it is the company's. If it is, record it; if personal, leave it aside. Asked about the categories: offer a few and an "outra" where he types what it was, so that everything is answered on Telegram.
 
-- The script sends every authentic "Pix enviado", not only registered receivers (owner accepted that name and value pass through the system).
-- Unknown receiver: stored as a pending question; two buttons, "É da empresa" and "É pessoal".
-- "É pessoal": keeps only the e-mail id, so it is not asked again; name and value are erased. It holds for that Pix only.
-- "É da empresa": open bills with exactly that value are offered; choosing one links the receiver to that supplier and settles it. With none, the person picks an expense account and a paid entry is created (Pix date, configured bank account, no branch, description = receiver), or leaves it for the screen. This replaces "never creates an entry", only from a person's answer.
-- Doubts `multiple` and `due_later` get the same bill buttons. Value mismatch stays on the screen (no interest, discount or partial here).
-- Rehearsal asks and registers receivers, but settles and creates nothing.
-- Answers arrive only from Telegram's webhook (secret derived from the bot token, set by an administrator button), only from the company's private chat, once per question. The receipts key cannot answer.
+- Off until an administrator turns it on (`fin_set_proof_asking`, private chat only). While on, `/receivers` gives `ask_from` and the script also sends receivers not registered, for Pix from that day on.
+- Asked even in rehearsal (it moves no money): unknown receiver, no open bill, value different. `multiple` and `due_later` get bill buttons in live only.
+- "É pessoal": name, value and CNPJ are erased; only the e-mail id stays, so it is not asked again. It holds for that Pix only.
+- "É da empresa": first checks for a payment of the same value recorded by hand within 3 days (no double entry); then offers open bills of that value; then the 4 most used expense accounts and "Outra (escrever)".
+- Typed words equal to an expense account's name use that account; otherwise the entry goes to "Outras despesas" with the words as description (CPF removed). No account is created from a message.
+- The receiver is registered only when unknown. The entry is paid, on the Pix date, in the configured bank account. This replaces "never creates an entry", only from a person's answer.
+- Answers arrive only from Telegram's webhook `/api/v1/telegram/webhook` (secret derived from the bot token), only from the company's private chat, once per question. The receipts key cannot answer. The bot must be used by Corban alone.
+- The script now reads Gmail through the Gmail API with `gmail.readonly`.
+- Not checked: the real C6 e-mail through the Gmail API (`listarRecebedores` shows it at install, sending nothing); the new screen block was not seen in a browser.
 
 ## Global Constraints
 
@@ -308,7 +310,7 @@ Constants: label `Comprovantes`, sender `no-reply@c6bank.com.br`, subject `Confi
 
 - [ ] Whole-branch independent review; ADR-0077 in `.ai/DECISIONS.md`, `.ai/CURRENT-TASK.md`, `.ai/CHANGELOG.md` in the same PR
 - [ ] Apply the migration in production, rename the file to the applied version, compare md5; merge
-- [ ] Owner: Telegram token in Vercel; registers receivers, bank account, chat id; creates the key (use "Comprovantes"); installs and authorizes the script; pastes the key
+- [ ] Owner: new Telegram bot used only by Corban, its token in Vercel (with `NEXT_PUBLIC_SITE_URL`); registers receivers, bank account, private chat id; turns the questions on; creates the key (use "Comprovantes"); installs and authorizes the script; pastes the key
 - [ ] Rehearsal: at least 1 week or 10 supplier receipts; compare each Telegram line with what he would have done
 - [ ] Samples of returned Pix (and scheduled, boleto); teach the reader the returned one
 - [ ] Owner switches to live

@@ -13,25 +13,35 @@ const sha = s => createHash('sha256').update(s, 'utf8').digest('hex')
 const subject = 'Confira os detalhes da transação.'
 const sent = (value, name, doc = 'CNPJ 12.345.678/0001-90') => `Pix enviado no valor de R$ ${value}, para ${name}, ${doc}, em 03/12/2026.`
 
+// A message as the Gmail API gives it (format "full"): headers as a list, bodies as signed bytes.
+const bytes = text => Array.from(new Int8Array(Buffer.from(text, 'utf8')))
 let nextId = 0
-function mail(body, { from = 'C6 Bank <no-reply@c6bank.com.br>', title = subject, age = 1, dkim = 'pass', trash = false } = {}) {
+function mail(body, { from = 'C6 Bank <no-reply@c6bank.com.br>', title = subject, age = 1, dkim = 'pass', trash = false, html = false } = {}) {
   const id = `id${++nextId}`
-  return {
-    getId: () => id,
-    getFrom: () => from,
-    getSubject: () => title,
-    getDate: () => new Date(Date.now() - age * DAY),
-    getPlainBody: () => body,
-    getRawContent: () => `Authentication-Results: mx.google.com; dkim=${dkim} header.i=@c6bank.com.br\r\nFrom: x\r\n\r\n${body}`,
-    isInTrash: () => trash,
+  const type = html ? 'text/html' : 'text/plain'
+  const resource = {
+    id,
+    internalDate: String(Date.now() - age * DAY),
+    labelIds: trash ? ['TRASH'] : ['INBOX'],
+    payload: {
+      mimeType: 'multipart/alternative',
+      headers: [
+        { name: 'Authentication-Results', value: `mx.google.com; dkim=${dkim} header.i=@c6bank.com.br` },
+        { name: 'From', value: from },
+        { name: 'Subject', value: title },
+      ],
+      body: { size: 0 },
+      parts: [{ mimeType: type, headers: [{ name: 'Content-Type', value: `${type}; charset="UTF-8"` }], body: { data: bytes(body) } }],
+    },
   }
+  return { getId: () => id, resource }
 }
 
 // postCode is read at each call, so a test can bring the system back up between runs.
 function program(messages, options = {}) {
-  const { mode = 'rehearsal', names = ['EMPRESA EXEMPLO'], getCode = 200, status = () => 'received', props, getText } = options
+  const { mode = 'rehearsal', names = ['EMPRESA EXEMPLO'], getCode = 200, status = () => 'received', props, getText, askFrom = null } = options
   const store = new Map(Object.entries(props ?? { CORBAN_URL: 'https://corban.exemplo.test/', CORBAN_KEY: KEY }))
-  const world = { calls: [], logs: [], searches: [], triggers: [{ handler: 'rodar' }, { handler: 'outra' }], store }
+  const world = { calls: [], logs: [], searches: [], reads: [], triggers: [{ handler: 'rodar' }, { handler: 'outra' }], store }
   const reply = (code, data) => ({ getResponseCode: () => code, getContentText: () => (typeof data === 'string' ? data : JSON.stringify(data)) })
   const context = vm.createContext({
     console: { log: line => world.logs.push(String(line)) },
@@ -43,19 +53,30 @@ function program(messages, options = {}) {
         getProperties: () => Object.fromEntries(store),
       }),
     },
-    GmailApp: {
-      search: (query, start, max) => {
-        world.searches.push(query)
-        // One conversation per three messages, as the bank's e-mails pile up in one thread.
-        const threads = []
-        for (let i = 0; i < messages.length; i += 3) threads.push({ getMessages: () => messages.slice(i, i + 3) })
-        return threads.slice(start, start + max)
+    // Only reading exists here: anything else the program tried would fail.
+    Gmail: {
+      Users: {
+        Messages: {
+          list: (user, { q, maxResults, pageToken }) => {
+            assert.equal(user, 'me')
+            world.searches.push(q)
+            const found = messages.filter(m => !m.resource.labelIds.includes('TRASH'))
+            const start = Number(pageToken ?? 0)
+            const next = start + maxResults < found.length ? { nextPageToken: String(start + maxResults) } : {}
+            return found.length ? { messages: found.slice(start, start + maxResults).map(m => ({ id: m.getId() })), ...next } : {}
+          },
+          get: (user, id, { format }) => {
+            assert.deepEqual([user, format], ['me', 'full'])
+            world.reads.push(id)
+            return messages.find(m => m.getId() === id).resource
+          },
+        },
       },
     },
     UrlFetchApp: {
       fetch: (url, request) => {
         world.calls.push({ url, ...request })
-        if (request.method === 'get') return reply(getCode, getText ?? (getCode === 200 ? { mode, fingerprints: names.map(n => sha(`name:${n}`)) } : { error: 'invalid_api_key' }))
+        if (request.method === 'get') return reply(getCode, getText ?? (getCode === 200 ? { mode, fingerprints: names.map(n => sha(`name:${n}`)), ask_from: askFrom } : { error: 'invalid_api_key' }))
         const { proofs } = JSON.parse(request.payload)
         const postCode = options.postCode ?? 200
         return reply(postCode, postCode === 200 ? { mode, results: proofs.map(p => ({ message_id: p.message_id, status: status(p) })) } : { error: 'unavailable' })
@@ -67,6 +88,9 @@ function program(messages, options = {}) {
       // Apps Script gives signed bytes.
       computeDigest: (algorithm, value, charset) => Array.from(new Int8Array(createHash(algorithm).update(value, charset).digest())),
       formatDate: date => date.toISOString().slice(0, 16),
+      newBlob: data => ({ getDataAsString: charset => new TextDecoder(charset || 'utf-8').decode(Int8Array.from(data)) }),
+      base64Decode: text => Array.from(new Int8Array(Buffer.from(text, 'base64'))),
+      base64DecodeWebSafe: text => Array.from(new Int8Array(Buffer.from(text, 'base64url'))),
     },
     ScriptApp: {
       getProjectTriggers: () => world.triggers.map(t => ({ ...t, getHandlerFunction: () => t.handler, ref: t })),
@@ -279,4 +303,53 @@ test('criarGatilho leaves exactly three runs a day', () => {
   w.run('criarGatilho')
   assert.deepEqual(w.triggers.map(t => [t.handler, t.hour]), [['outra', undefined], ['rodar', 9], ['rodar', 14], ['rodar', 20]])
   assert.equal(w.triggers[1].zone, 'America/Sao_Paulo')
+})
+
+test('with the questions on, a receiver not registered goes too, from that day on only', () => {
+  const unknown = mail(sent('120,00', 'Maria Exemplo 12345678901', 'CPF ***.456.789-**'))
+  const messages = [unknown, mail(sent('1,00', 'Empresa Exemplo'))]
+  const off = program(messages)
+  off.run('rodar')
+  assert.deepEqual(off.posted().map(p => p.payee_name), ['Empresa Exemplo'])
+  const later = program(messages, { askFrom: '2026-12-04' })
+  later.run('rodar')
+  assert.deepEqual(later.posted().map(p => p.payee_name), ['Empresa Exemplo'])
+  const on = program(messages, { askFrom: '2026-12-03' })
+  on.run('rodar')
+  assert.deepEqual(on.posted().map(p => p.payee_name), ['Maria Exemplo', 'Empresa Exemplo'])
+  assert.equal(on.posted()[0].cnpj, undefined)
+  assert.doesNotMatch(JSON.stringify(on.calls), /456\.789|\*\*\*|12345678901/)
+})
+
+test('an e-mail written only as a page is read the same way', () => {
+  const page = '<html><head><style>p { color: red }</style></head><body><p>Ol&aacute;!</p><table><tr><td>Pix enviado no valor de <b>R$&nbsp;1.234,56</b>, para ' +
+    '<strong>Jo&atilde;o &amp; Cia</strong>, CNPJ 12.345.678/0001-90, em 03/12/2026.</td></tr></table><!-- Pix recebido --></body></html>'
+  const w = program([mail(page, { html: true })], { names: ['JOAO CIA'] })
+  w.run('rodar')
+  assert.deepEqual(w.posted().map(p => [p.payee_name, p.amount]), [['João & Cia', '1234.56']])
+})
+
+test('an encoded subject is the same subject', () => {
+  const encoded = `=?UTF-8?B?${Buffer.from(subject, 'utf8').toString('base64')}?=`
+  const quoted = '=?utf-8?Q?Confira_os_detalhes_da_transa=C3=A7=C3=A3o.?='
+  const w = program([mail(sent('1,00', 'Empresa Exemplo'), { title: encoded }), mail(sent('2,00', 'Empresa Exemplo'), { title: quoted })])
+  w.run('rodar')
+  assert.equal(w.posted().length, 2)
+})
+
+test('a message is opened once per run', () => {
+  const w = program([mail(sent('1,00', 'Empresa Exemplo')), mail(sent('2,00', 'Empresa Exemplo'))])
+  w.run('rodar')
+  assert.equal(w.reads.length, 2)
+})
+
+test('Google is asked for permission to read the e-mail, never to change it', () => {
+  const manifest = JSON.parse(readFileSync(join(__dirname, '..', 'appsscript.json'), 'utf8'))
+  assert.deepEqual(manifest.oauthScopes, [
+    'https://www.googleapis.com/auth/gmail.readonly',
+    'https://www.googleapis.com/auth/script.external_request',
+    'https://www.googleapis.com/auth/script.scriptapp',
+  ])
+  assert.deepEqual(manifest.dependencies.enabledAdvancedServices, [{ userSymbol: 'Gmail', serviceId: 'gmail', version: 'v1' }])
+  assert.doesNotMatch(readFileSync(join(__dirname, '..', 'Code.js'), 'utf8'), /GmailApp|Messages\.(?:send|trash|delete|modify|batch|insert|import)/)
 })

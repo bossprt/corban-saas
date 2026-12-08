@@ -3,22 +3,25 @@
 ## O que ele faz
 
 Três vezes por dia, olha os e-mails de **Pix enviado** do C6 no marcador **Comprovantes** dos últimos 14 dias.
-Só manda para o Corban os Pix feitos para **recebedores cadastrados**. Os outros não saem do seu Gmail.
+Manda para o Corban os Pix feitos para **recebedores cadastrados**. Os outros não saem do seu Gmail, a não ser que
+você ligue **Perguntar no Telegram**: aí os Pix daquele dia em diante vão também, para o sistema perguntar se são da empresa.
 De uma pessoa vai só o nome: CPF, chave Pix, agência e conta nunca são enviados.
 Quem decide se dá baixa é o Corban, não este programa.
 O e-mail de **Pix recebido** chega com o mesmo assunto: o programa deixa de lado, sem aviso. A exceção é dinheiro vindo
 de um **recebedor cadastrado**: aí ele avisa, porque pode ser um pagamento voltando.
 
-Ele **só lê** o Gmail: não envia, não apaga e não muda nada. Mesmo assim, o Google vai pedir permissão para
-"ler, escrever, enviar e excluir e-mails", porque não oferece uma permissão só de leitura para este tipo de programa.
+Ele **só lê** o Gmail: o Google vai pedir permissão para **ver** os e-mails, além de falar com o Corban e de rodar
+sozinho. Se aparecer um pedido para enviar ou excluir e-mails, **não autorize**: o arquivo `appsscript.json` está errado.
 
 ## Antes de começar
 
 No Corban já publicado:
 
-1. **Cadastros › Recebedores do Pix** (administrador): escolha a conta bancária, o grupo do Telegram e deixe em **Ensaio**.
-   Preencha o número do grupo: **sem ele o Ensaio não avisa nada**. O robô e o número do Telegram são preparados
+1. **Cadastros › Recebedores do Pix** (administrador): escolha a conta bancária, o número do Telegram e deixe em **Ensaio**.
+   Preencha o número: **sem ele o Ensaio não avisa nada**. O robô e o número do Telegram são preparados
    junto com quem publica o sistema.
+   Para o sistema **perguntar** o que ele não souber, o número precisa ser o da sua conversa particular com o robô (não
+   de um grupo), e o robô precisa ser usado só pelo Corban. Depois de salvar, clique em **Ligar perguntas**.
 2. **Configuração › API**: crie uma chave com o uso **Comprovantes (baixa automática)**. Copie na hora: ela aparece uma vez.
    Não mande a chave para ninguém, nem em conversa.
 
@@ -52,6 +55,13 @@ No Gmail: o filtro que põe os e-mails do C6 no marcador **Comprovantes** precis
 Deixe em **Ensaio** por pelo menos 1 semana ou 10 comprovantes e confira se o que o Telegram diz que faria está certo.
 
 **Ainda não passe para Valendo:** o programa não reconhece Pix **devolvido**, porque falta um exemplo desse e-mail.
+
+## As perguntas no Telegram
+
+Quando o sistema não sabe o que é um Pix, ele pergunta se é da empresa.
+**É pessoal**: ele apaga o nome e o valor e não pergunta mais sobre aquele Pix.
+**É da empresa**: ele procura a conta; se não houver, pergunta a categoria (ou **Outra (escrever)**) e lança como paga.
+No **Ensaio** ele diz o que faria e não lança nada.
 
 ## Quando chega um e-mail de erro do Google
 

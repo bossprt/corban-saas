@@ -429,7 +429,7 @@ select pg_temp.chk('bad amount, date, CNPJ, kind or name: invalid',
 select pg_temp.chk('the good item of the same call is processed', pg_temp.stored('ok1') = 'settled');
 select pg_temp.chk('the answer to the key carries only the e-mail id and the status',
   (select bool_and(x - 'message_id' - 'status' = '{}'::jsonb) from calls c, jsonb_array_elements(c.r->'results') x)
-  and (select bool_and(c.r - 'mode' - 'results' - 'notice' - 'error' - 'fingerprints' = '{}'::jsonb) from calls c));
+  and (select bool_and(c.r - 'mode' - 'results' - 'notice' - 'questions' - 'error' - 'fingerprints' - 'ask_from' = '{}'::jsonb) from calls c));
 
 -- Payload shape.
 select pg_temp.raw('no_list', pg_temp.key_a(), '{"proofs": "x"}');
@@ -696,11 +696,257 @@ select pg_temp.chk('only the server records how a notice went',
   and has_function_privilege('service_role', 'public.api_note_proof_notice(text,boolean)', 'execute'));
 
 ---------------------------------------------------------------------------------------------------------------------
+-- Questions on Telegram: what the system cannot decide is asked; only the owner's private chat answers.
+---------------------------------------------------------------------------------------------------------------------
+create function pg_temp.settings_chat(p_mode text, p_chat text) returns void language plpgsql as $$
+begin
+  perform pg_temp.act_as((select admin_user from ids));
+  perform set_config('role', 'authenticated', true);
+  perform public.fin_save_proof_settings((select org from ids), pg_temp.id('bank'), p_mode, p_chat);
+  perform set_config('role', 'none', true);
+end $$;
+create function pg_temp.asking(p_on boolean) returns text language plpgsql as $$
+declare v text;
+begin
+  perform pg_temp.act_as((select admin_user from ids));
+  perform set_config('role', 'authenticated', true);
+  v := pg_temp.err(format('select public.fin_set_proof_asking(%L, %L)', (select org from ids), p_on));
+  perform set_config('role', 'none', true);
+  return v;
+end $$;
+create function pg_temp.q_of(p_label text, p_payee text) returns jsonb language sql as $$
+  select x from jsonb_array_elements(coalesce(pg_temp.r(p_label)->'questions', '[]'::jsonb)) x where x->>'payee' = p_payee limit 1
+$$;
+create function pg_temp.pid(p_msg text) returns uuid language sql as $$
+  select id from public.fin_payment_proofs where organization_id = (select org from ids) and message_id = p_msg
+$$;
+-- Answers as the server does after checking Telegram's secret.
+create function pg_temp.tap(p_label text, p_msg text, p_action text, p_index int default null, p_text text default null,
+                            p_chat text default '123456789') returns void language plpgsql as $$
+declare v jsonb; v_proof uuid := pg_temp.pid(p_msg);
+begin
+  perform set_config('request.jwt.claims', '', true);
+  perform set_config('role', 'service_role', true);
+  v := public.api_answer_proof(p_chat, v_proof, p_action, p_index, p_text, null);
+  perform set_config('role', 'none', true);
+  insert into calls values (p_label, v);
+end $$;
+create function pg_temp.res(p_label text) returns text language sql as $$ select pg_temp.r(p_label)->>'result' $$;
+-- The index of an option by its text, as the person would tap it.
+create function pg_temp.idx(p_label text, p_list text, p_like text) returns int language sql as $$
+  select (o.ord - 1)::int from jsonb_array_elements(pg_temp.r(p_label)->p_list) with ordinality o(x, ord)
+  where coalesce(o.x->>'description', o.x #>> '{}') like p_like limit 1
+$$;
+create function pg_temp.entry_of(p_msg text) returns public.fin_entries language sql as $$
+  select e.* from public.fin_entries e join public.fin_payment_proofs f on f.entry_id = e.id
+  where f.organization_id = (select org from ids) and f.message_id = p_msg
+$$;
+create function pg_temp.links_of(p_payee text) returns text language sql as $$
+  select coalesce(string_agg(counterpart, ',' order by counterpart), '') from public.fin_payee_links
+  where organization_id = (select org from ids) and payee_name = p_payee and is_active
+$$;
+
+grant select, insert on calls to service_role;
+
+select pg_temp.settings_chat('rehearsal', '-1001234567');
+select pg_temp.send('tg_off', pg_temp.p('tg_q0', 'Desconhecido Antes', '11.00'));
+select pg_temp.fingerprints('tg_off_fp', pg_temp.key_a());
+select pg_temp.chk('asking is off until turned on: unknown receivers stay ignored and are not asked for',
+  pg_temp.st('tg_off', 'tg_q0') = 'ignored' and pg_temp.r('tg_off_fp')->>'ask_from' is null and pg_temp.q_of('tg_off', 'Desconhecido Antes') is null);
+select pg_temp.chk('questions need a private chat, not a group', pg_temp.asking(true) = 'fin_proof_private_chat_required');
+select pg_temp.settings_chat('rehearsal', '123456789');
+select pg_temp.chk('the administrator turns questions on', pg_temp.asking(true) = 'ok');
+select pg_temp.fingerprints('tg_on_fp', pg_temp.key_a());
+select pg_temp.chk('the program learns from which day to send unknown receivers',
+  pg_temp.r('tg_on_fp')->>'ask_from' = pg_temp.today()::text);
+select pg_temp.act_as((select fin_user from ids));
+set local role authenticated;
+select pg_temp.chk('a finance user cannot turn questions on or off',
+  pg_temp.err(format('select public.fin_set_proof_asking(%L, false)', (select org from ids))) = 'not_authorized');
+reset role;
+select pg_temp.chk('only the server answers and records a question',
+  not has_function_privilege('authenticated', 'public.api_answer_proof(text,uuid,text,integer,text,bigint)', 'execute')
+  and not has_function_privilege('anon', 'public.api_answer_proof(text,uuid,text,integer,text,bigint)', 'execute')
+  and has_function_privilege('service_role', 'public.api_answer_proof(text,uuid,text,integer,text,bigint)', 'execute')
+  and not has_function_privilege('authenticated', 'public.api_note_proof_question(text,uuid,bigint)', 'execute')
+  and not has_function_privilege('anon', 'public.api_note_proof_question(text,uuid,bigint)', 'execute'));
+
+-- Rehearsal: asks and registers, moves no money.
+select pg_temp.bill('tg_t_clean', 'Limpeza Teste', 121.00, 2);
+select pg_temp.send('tg_q1', pg_temp.p('tg_q1', 'Maria Nova', '121.00'));
+select pg_temp.chk('an unknown receiver is asked about, even in rehearsal',
+  pg_temp.st('tg_q1', 'tg_q1') = 'received' and pg_temp.stored('tg_q1') = 'asking/unknown_payee'
+  and pg_temp.q_of('tg_q1', 'Maria Nova')->>'step' = 'company' and pg_temp.q_of('tg_q1', 'Maria Nova')->>'amount' = '121.00'
+  and pg_temp.note('tg_q1', 'Maria Nova') = '');
+select pg_temp.send('tg_q1_old', pg_temp.p('tg_q2', 'Pix Velho', '12.00', -1));
+select pg_temp.chk('a Pix from before questions were turned on is not asked about', pg_temp.st('tg_q1_old', 'tg_q2') = 'ignored');
+select pg_temp.send('tg_q1_again', pg_temp.p('tg_q1', 'Maria Nova', '121.00'));
+select pg_temp.chk('a question that was not delivered goes again', pg_temp.q_of('tg_q1_again', 'Maria Nova') is not null);
+select public.api_note_proof_question('123456789', pg_temp.pid('tg_q1'), 501);
+select pg_temp.send('tg_q1_third', pg_temp.p('tg_q1', 'Maria Nova', '121.00'));
+select pg_temp.chk('a delivered question is not sent again', pg_temp.q_of('tg_q1_third', 'Maria Nova') is null);
+select pg_temp.tap('tg_other_chat', 'tg_q1', 'company', p_chat => '987654321');
+select pg_temp.tap('tg_step_wrong', 'tg_q1', 'account', 0);
+select pg_temp.chk('another chat, or a button of another step, changes nothing',
+  pg_temp.res('tg_other_chat') = 'gone' and pg_temp.res('tg_step_wrong') = 'gone' and pg_temp.stored('tg_q1') = 'asking/unknown_payee');
+select pg_temp.tap('tg_yes1', 'tg_q1', 'company');
+select pg_temp.chk('company: the open bills of that value are offered',
+  pg_temp.res('tg_yes1') = 'bill' and pg_temp.idx('tg_yes1', 'bills', 'Conta tg_t_clean') is not null);
+select pg_temp.tap('tg_pick1', 'tg_q1', 'bill', pg_temp.idx('tg_yes1', 'bills', 'Conta tg_t_clean'));
+select pg_temp.chk('rehearsal: says it would settle, leaves the bill open and registers the receiver',
+  pg_temp.res('tg_pick1') = 'settled' and (pg_temp.r('tg_pick1')->>'rehearsal')::boolean and pg_temp.is_open('tg_t_clean')
+  and pg_temp.stored('tg_q1') = 'rehearsed/unknown_payee' and pg_temp.links_of('Maria Nova') = 'Limpeza Teste');
+select pg_temp.tap('tg_pick_twice', 'tg_q1', 'bill', 0);
+select pg_temp.chk('the same question is answered once', pg_temp.res('tg_pick_twice') = 'gone');
+
+select pg_temp.send('tg_q3', pg_temp.p('tg_q3', 'Joao Pessoal', '13.00'));
+select pg_temp.tap('tg_no3', 'tg_q3', 'personal');
+select pg_temp.chk('personal: set aside, without name, value or document',
+  pg_temp.res('tg_no3') = 'personal'
+  and (select status = 'personal' and payee_name is null and payee_key is null and amount is null and cnpj is null
+       from public.fin_payment_proofs where id = pg_temp.pid('tg_q3'))
+  and pg_temp.links_of('Joao Pessoal') = '');
+select pg_temp.send('tg_q3_again', pg_temp.p('tg_q3', 'Joao Pessoal', '13.00'));
+select pg_temp.chk('and the same receipt is never asked again', pg_temp.st('tg_q3_again', 'tg_q3') = 'duplicate');
+
+-- Live.
+select pg_temp.settings_chat('live', '123456789');
+select pg_temp.bill('tg_t_live', 'Fornecedor Vivo', 131.00, 3);
+select pg_temp.send('tg_q4', pg_temp.p('tg_q4', 'Vivo Pix', '131.00', p_cnpj => '98765432000198'));
+select pg_temp.tap('tg_yes4', 'tg_q4', 'company');
+select pg_temp.tap('tg_pick4', 'tg_q4', 'bill', pg_temp.idx('tg_yes4', 'bills', 'Conta tg_t_live'));
+select pg_temp.chk('live: the chosen bill is settled on the Pix date and the receiver registered with its supplier',
+  pg_temp.res('tg_pick4') = 'settled' and not (pg_temp.r('tg_pick4')->>'rehearsal')::boolean
+  and (select status = 'settled' and settled_on = pg_temp.today() and bank_account_id = pg_temp.id('bank')
+       from public.fin_entries where id = pg_temp.id('tg_t_live'))
+  and pg_temp.stored('tg_q4') = 'approved/unknown_payee' and pg_temp.links_of('Vivo Pix') = 'Fornecedor Vivo'
+  and exists (select 1 from public.fin_entry_events where entry_id = pg_temp.id('tg_t_live') and kind = 'settled' and detail->>'via' = 'telegram'));
+
+select pg_temp.send('tg_q5', pg_temp.p('tg_q5', 'Loja Nova', '85.37'));
+select pg_temp.tap('tg_yes5', 'tg_q5', 'company');
+select pg_temp.chk('no bill of that value: up to four expense accounts are offered',
+  pg_temp.res('tg_yes5') = 'account' and jsonb_array_length(pg_temp.r('tg_yes5')->'accounts') between 1 and 4);
+select pg_temp.tap('tg_acc5', 'tg_q5', 'account', 0);
+select pg_temp.chk('the tapped account creates a paid entry of that value and date',
+  pg_temp.res('tg_acc5') = 'created'
+  and (select e.status = 'settled' and e.direction = 'out' and e.source = 'manual' and e.amount = 85.37 and e.settled_on = pg_temp.today()
+              and e.due_on = pg_temp.today() and e.bank_account_id = pg_temp.id('bank') and e.branch_id is null
+              and e.counterpart = 'Loja Nova' and e.description = 'Pix para Loja Nova'
+              and a.name = pg_temp.r('tg_yes5')->'accounts'->>0
+       from pg_temp.entry_of('tg_q5') e join public.fin_chart_accounts a on a.id = e.account_id)
+  and pg_temp.links_of('Loja Nova') = 'Loja Nova');
+
+select pg_temp.bill('tg_t_none', 'Outro Fornecedor', 86.41, 3);
+select pg_temp.send('tg_q6', pg_temp.p('tg_q6', 'Nenhuma Dessas', '86.41'));
+select pg_temp.tap('tg_yes6', 'tg_q6', 'company');
+select pg_temp.tap('tg_none6', 'tg_q6', 'none');
+select pg_temp.tap('tg_other6', 'tg_q6', 'other');
+select pg_temp.chk('"none of these" goes to the accounts, and "other" asks for the words',
+  pg_temp.res('tg_yes6') = 'bill' and pg_temp.res('tg_none6') = 'account' and pg_temp.res('tg_other6') = 'text' and pg_temp.is_open('tg_t_none'));
+select pg_temp.tap('tg_short6', 'tg_q6', 'text', p_text => ' x ');
+select pg_temp.chk('words too short are asked again', pg_temp.res('tg_short6') = 'text_invalid' and pg_temp.stored('tg_q6') = 'asking/unknown_payee');
+select pg_temp.tap('tg_text6', 'tg_q6', 'text', p_text => 'Conserto do ar 123.456.789-01');
+select pg_temp.chk('other words: paid entry in "Outras despesas" with those words, without any CPF',
+  pg_temp.res('tg_text6') = 'created'
+  and (select e.description = 'Conserto do ar' and a.name = 'Outras despesas' and e.amount = 86.41
+       from pg_temp.entry_of('tg_q6') e join public.fin_chart_accounts a on a.id = e.account_id)
+  and pg_temp.is_open('tg_t_none'));
+
+select pg_temp.send('tg_q7', pg_temp.p('tg_q7', 'Escreve Categoria', '87.53'));
+select pg_temp.tap('tg_yes7', 'tg_q7', 'company');
+select pg_temp.tap('tg_other7', 'tg_q7', 'other');
+select public.api_note_proof_question('123456789', pg_temp.pid('tg_q7'), 707);
+select set_config('role', 'service_role', true);
+insert into calls select 'tg_text7', public.api_answer_proof('123456789', null, 'text', null, '  marketing ', 707);
+select set_config('role', 'none', true);
+select pg_temp.chk('words equal to an account name use that account, found by the message replied to',
+  pg_temp.res('tg_text7') = 'created'
+  and (select a.name = 'Marketing' from pg_temp.entry_of('tg_q7') e join public.fin_chart_accounts a on a.id = e.account_id));
+select set_config('role', 'service_role', true);
+insert into calls select 'tg_text_nothing', public.api_answer_proof('123456789', null, 'text', null, 'sobrando', null);
+select set_config('role', 'none', true);
+select pg_temp.chk('words with no question waiting for them do nothing', pg_temp.res('tg_text_nothing') = 'gone');
+
+-- Already typed by hand.
+select pg_temp.bill('tg_t_hand', 'Lancado A Mao', 88.19, 0);
+select pg_temp.hand('tg_t_hand', 0);
+select pg_temp.send('tg_q8', pg_temp.p('tg_q8', 'Mao Pix', '88.19'));
+select pg_temp.tap('tg_yes8', 'tg_q8', 'company');
+select pg_temp.chk('a payment of the same value already recorded that day is shown first',
+  pg_temp.res('tg_yes8') = 'dup' and pg_temp.r('tg_yes8')->'entry'->>'description' = 'Conta tg_t_hand');
+select pg_temp.tap('tg_same8', 'tg_q8', 'dup_same');
+select pg_temp.chk('"it is that one": nothing new is recorded',
+  pg_temp.res('tg_same8') = 'kept' and pg_temp.stored('tg_q8') = 'dismissed/unknown_payee'
+  and (select count(*) = 1 from public.fin_entries where organization_id = (select org from ids) and amount = 88.19)
+  and pg_temp.links_of('Mao Pix') = 'Lancado A Mao');
+select pg_temp.send('tg_q9', pg_temp.p('tg_q9', 'Mao Dois', '88.19'));
+select pg_temp.tap('tg_yes9', 'tg_q9', 'company');
+select pg_temp.tap('tg_diff9', 'tg_q9', 'dup_other');
+select pg_temp.chk('"it is another": the questions go on', pg_temp.res('tg_yes9') = 'dup' and pg_temp.res('tg_diff9') = 'account');
+
+-- Receivers already registered.
+select pg_temp.link('tg_l_kn', 'Conhecido Pix', 'Conhecido Fornecedor');
+select pg_temp.send('tg_k1', pg_temp.p('tg_k1', 'Conhecido Pix', '91.23'));
+select pg_temp.chk('registered receiver with no open bill: asked whether it is the company''s',
+  pg_temp.stored('tg_k1') = 'asking/no_entry' and pg_temp.q_of('tg_k1', 'Conhecido Pix')->>'step' = 'company' and pg_temp.note('tg_k1', 'Conhecido Pix') = '');
+select pg_temp.tap('tg_yes_k1', 'tg_k1', 'company');
+select pg_temp.tap('tg_acc_k1', 'tg_k1', 'account', 0);
+select pg_temp.chk('its entry goes under the registered supplier, with no second registration',
+  pg_temp.res('tg_acc_k1') = 'created' and (select counterpart = 'Conhecido Fornecedor' from pg_temp.entry_of('tg_k1'))
+  and pg_temp.links_of('Conhecido Pix') = 'Conhecido Fornecedor');
+select pg_temp.bill('tg_k_other_value', 'Conhecido Fornecedor', 500.00, 1);
+select pg_temp.send('tg_k2', pg_temp.p('tg_k2', 'Conhecido Pix', '92.34'));
+select pg_temp.tap('tg_yes_k2', 'tg_k2', 'company');
+select pg_temp.chk('registered receiver, value of no bill: asked, and told there is an open bill of another value',
+  pg_temp.stored('tg_k2') = 'asking/amount_mismatch' and pg_temp.res('tg_yes_k2') = 'account'
+  and (pg_temp.r('tg_yes_k2')->>'other_open')::boolean and pg_temp.is_open('tg_k_other_value'));
+
+select pg_temp.link('tg_l_two', 'Duas Contas', 'Duas Contas');
+select pg_temp.bill('tg_two_a', 'Duas Contas', 93.00, -2);
+select pg_temp.bill('tg_two_b', 'Duas Contas', 93.00, 1);
+select pg_temp.send('tg_k3', pg_temp.p('tg_k3', 'Duas Contas', '93.00'));
+select pg_temp.chk('two bills of that value: the question lists both',
+  pg_temp.stored('tg_k3') = 'doubt/multiple' and pg_temp.q_of('tg_k3', 'Duas Contas')->>'step' = 'bill'
+  and jsonb_array_length(pg_temp.q_of('tg_k3', 'Duas Contas')->'bills') = 2);
+select pg_temp.hand('tg_two_a', 0);
+select pg_temp.tap('tg_stale', 'tg_k3', 'bill', 0);
+select pg_temp.chk('a bill settled meanwhile is not settled again: the list is renewed',
+  pg_temp.res('tg_stale') = 'bill' and jsonb_array_length(pg_temp.r('tg_stale')->'bills') = 1 and pg_temp.is_open('tg_two_b'));
+select pg_temp.tap('tg_pick_b', 'tg_k3', 'bill', 0);
+select pg_temp.chk('then the remaining one', pg_temp.res('tg_pick_b') = 'settled' and not pg_temp.is_open('tg_two_b'));
+
+select pg_temp.bill('tg_three_a', 'Duas Contas', 94.00, -2);
+select pg_temp.bill('tg_three_b', 'Duas Contas', 94.00, 1);
+select pg_temp.send('tg_k4', pg_temp.p('tg_k4', 'Duas Contas', '94.00'));
+select pg_temp.tap('tg_none_k4', 'tg_k4', 'none');
+select pg_temp.chk('"none of these" on a registered receiver''s doubt leaves it on the screen',
+  pg_temp.res('tg_none_k4') = 'kept' and pg_temp.stored('tg_k4') = 'doubt/multiple' and pg_temp.is_open('tg_three_a') and pg_temp.is_open('tg_three_b'));
+
+-- What closes a question.
+select pg_temp.send('tg_c1', pg_temp.p('tg_c1', 'Fecha Tela', '95.00'));
+select pg_temp.act_as((select admin_user from ids));
+set local role authenticated;
+select public.fin_dismiss_proof(pg_temp.pid('tg_c1'));
+reset role;
+select pg_temp.tap('tg_after_screen', 'tg_c1', 'company');
+select pg_temp.chk('a question dealt with on the screen is closed', pg_temp.res('tg_after_screen') = 'gone');
+select pg_temp.send('tg_c2', pg_temp.p('tg_c2', 'Chave Cortada', '96.00'));
+update public.api_keys set revoked_at = now() where name = 'robo' and organization_id = (select org from ids);
+select pg_temp.tap('tg_revoked', 'tg_c2', 'company');
+select pg_temp.chk('revoking the key closes its questions', pg_temp.res('tg_revoked') = 'gone' and pg_temp.stored('tg_c2') = 'asking/unknown_payee');
+update public.api_keys set revoked_at = null where name = 'robo' and organization_id = (select org from ids);
+select pg_temp.settings_chat('rehearsal', '-1001234567');
+select pg_temp.tap('tg_group_now', 'tg_c2', 'company', p_chat => '-1001234567');
+select pg_temp.fingerprints('tg_group_fp', pg_temp.key_a());
+select pg_temp.chk('changing to a group turns questions off',
+  pg_temp.res('tg_group_now') = 'gone' and pg_temp.r('tg_group_fp')->>'ask_from' is null);
+
+---------------------------------------------------------------------------------------------------------------------
 -- End
 ---------------------------------------------------------------------------------------------------------------------
 select check_name, ok from results order by ok, check_name;
 do $$ begin
-  if exists (select 1 from results where ok is not true) or (select count(*) from results) <> 107 then raise exception 'payment proofs contract failed'; end if;
+  if exists (select 1 from results where ok is not true) or (select count(*) from results) <> 144 then raise exception 'payment proofs contract failed'; end if;
 end $$;
 select 'payment proofs contract passed' as result;
 
