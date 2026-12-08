@@ -2040,3 +2040,9 @@ Estado antes do handoff:
 - Novo `ScrollTabs` (seta + esmaecido de cada lado enquanto houver mais abas; a aba aberta rola para a vista ao carregar). Usado nas etapas da Esteira e nas seções do lead.
 - Conferido no banco local com fotos (começo, meio, "Cancelada" aberta); dados de teste apagados.
 - Mesmo PR: `Badge` com contorno fino na cor do texto em todas as telas (dono, 06/12/2026: "em todas as telas"). Foto com o CSS real do sistema; testes 352/352.
+
+## 08/12/2026 — Banco Valor: Trocar acesso em destaque
+
+- Branch `fix/valor-botoes`, sem migration. Dono não achou onde trocar a senha da Valor da Smart (busca pausada desde 07/12 por senha recusada).
+- `AccessToggle` (cliente): botão "Trocar acesso" ao lado de "Testar"; primário e com o formulário aberto quando a busca está pausada ou o último teste falhou. Aviso vermelho no topo com link para o formulário.
+- Foto feita renderizando a página real com dados inventados (Docker não subiu); testes 352/352, tsc e eslint ok.

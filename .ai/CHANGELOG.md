@@ -15,6 +15,9 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ## [Unreleased]
 
+### Banco Valor: botão Trocar acesso em destaque (08/12/2026)
+- Alterado: em Configuração > Banco Valor, "Trocar acesso" virou botão ao lado de "Testar" (antes era um link fechado no rodapé). Quando o portal recusa a senha, aparece um aviso vermelho no topo com o botão, e o formulário já vem aberto, com Cancelar. "Testar" e "Salvar data" com texto mais forte. Sem mudança no banco.
+
 ### Etiquetas de situação com contorno (06/12/2026)
 - Alterado: todas as etiquetas de situação (recebido, sem comissão, aguardando, cancelado etc.) ganharam um contorno fino na cor do texto, em todas as telas, a pedido do dono. Mesmo tamanho de antes. Sem mudança no banco.
 

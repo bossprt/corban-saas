@@ -1,10 +1,11 @@
-import { Badge, Card, CardHeader, PageHeader } from '@/components/ui'
+import { Badge, ButtonLink, Card, CardHeader, PageHeader } from '@/components/ui'
 import { SubmitButton } from '@/components/SubmitButton'
 import { requireAppContext } from '@/lib/appContext'
 import { getValorPortalCredential, listValorLinks } from '@/lib/valor-portal.server'
 import { getValorAutoStatus } from '@/lib/valor-auto.server'
 import { runCountsText, whenText } from '@/lib/valor-auto-text'
 import { ValorCredentialForm } from './CredentialForm'
+import { ValorAccessToggle } from './AccessToggle'
 import { forgetValorLink, saveValorStartDay, setValorAuto, testValor } from './actions'
 
 const when = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })
@@ -22,13 +23,30 @@ export default async function ValorPortalPage() {
   )
   const [credential, links, auto] = await Promise.all([getValorPortalCredential(organization.id), listValorLinks(organization.id), getValorAutoStatus(organization.id)])
   const last = auto?.last ?? null
+  // The portal refused the login: the fix ("Trocar acesso") gets the spotlight.
+  const attention = !!credential && (!!auto?.paused || credential.last_test_ok === false)
   return (
     <section className="space-y-4">
       <PageHeader title="Banco Valor" description="Acesso desta empresa ao portal da Valor, para buscar os contratos. A senha fica guardada criptografada e nunca aparece de novo." />
+      {credential && auto?.paused && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-[14px] border border-[#991B1B]/30 bg-[#FDE2E1] px-5 py-3">
+          <div className="min-w-56 flex-1">
+            <p className="text-sm font-semibold text-[#991B1B]">Buscas na Valor paradas</p>
+            <p className="mt-0.5 text-xs text-[#991B1B]">O portal recusou o e-mail ou a senha. Salve o acesso de novo para voltar a buscar.</p>
+          </div>
+          <ButtonLink href="#trocar-acesso">Trocar acesso</ButtonLink>
+        </div>
+      )}
       <Card>
         <CardHeader title="Acesso ao portal" />
-        {!credential ? <p className="px-5 pb-1 pt-3 text-sm text-ink-soft">Nenhum acesso cadastrado.</p> : (
-          <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-line px-5 py-3 text-sm">
+        {!credential ? (
+          <div className="mt-3 border-t border-line px-5 py-4">
+            <p className="mb-3 text-sm text-ink-soft">Nenhum acesso cadastrado.</p>
+            <ValorCredentialForm />
+            <p className="mt-3 text-xs text-muted">Ao salvar, o Corban entra no portal e lê a lista de operações para testar. Nada é gravado no portal, nos contratos ou no financeiro.</p>
+          </div>
+        ) : (
+          <ValorAccessToggle attention={attention} row={<>
             <span className="num min-w-48 font-semibold text-ink">{credential.login_hint}</span>
             <span className="flex-1">
               {credential.last_test_at === null ? <Badge tone="pending">Não testado</Badge>
@@ -36,26 +54,21 @@ export default async function ValorPortalPage() {
               {credential.last_test_message && <span className="mt-1 block text-xs text-ink-soft">{credential.last_test_message}</span>}
             </span>
             <form action={testValor}>
-              <SubmitButton pendingText="Testando..." className="h-9 rounded-[10px] border border-line px-3 font-medium text-ink-soft hover:bg-surface-muted">Testar</SubmitButton>
+              <SubmitButton pendingText="Testando..." className="h-10 rounded-[10px] border border-line bg-surface px-4 text-sm font-medium text-ink hover:bg-surface-muted">Testar</SubmitButton>
             </form>
-          </div>
+          </>} />
         )}
         {credential && (
           <form action={saveValorStartDay} className="flex flex-wrap items-end gap-3 border-t border-line px-5 py-3">
             <label className="block text-[13px] font-medium text-ink-soft">Importar operações criadas a partir de
               <input name="import_from" type="date" defaultValue={credential.import_from ?? ''} min="2020-01-01" className="field mt-1.5 block w-48" />
             </label>
-            <SubmitButton pendingText="Salvando..." className="h-10 rounded-[10px] border border-line px-4 font-medium text-ink-soft hover:bg-surface-muted">Salvar data</SubmitButton>
+            <SubmitButton pendingText="Salvando..." className="h-10 rounded-[10px] border border-line bg-surface px-4 text-sm font-medium text-ink hover:bg-surface-muted">Salvar data</SubmitButton>
             <p className="w-full text-xs text-muted">{credential.import_from
               ? `Operações criadas no portal antes de ${credential.import_from.split('-').reverse().join('/')} nunca entram.`
               : 'Sem data: vale só o período escolhido na busca. Deixe vazio e salve para tirar a data.'}</p>
           </form>
         )}
-        <details className="border-t border-line px-5 py-3" open={!credential}>
-          <summary className="cursor-pointer text-[13px] font-medium text-brand hover:text-brand-strong">{credential ? 'Trocar acesso' : 'Cadastrar acesso'}</summary>
-          <div className="pt-3"><ValorCredentialForm /></div>
-          <p className="mt-3 text-xs text-muted">Ao salvar, o Corban entra no portal e lê a lista de operações para testar. Nada é gravado no portal, nos contratos ou no financeiro.</p>
-        </details>
       </Card>
       {credential && auto && (
         <Card>
@@ -84,7 +97,7 @@ export default async function ValorPortalPage() {
           {auto.paused && (
             <div role="alert" className="border-t border-line bg-diverged/5 px-5 py-3 text-sm">
               <p className="font-semibold text-diverged">Buscas pausadas</p>
-              <p className="mt-1 text-xs text-ink-soft">O portal recusou o e-mail ou a senha duas vezes. As buscas (automática e manual) ficam paradas até você salvar o acesso de novo em &quot;Trocar acesso&quot;, para o portal não bloquear o usuário da empresa.</p>
+              <p className="mt-1 text-xs text-ink-soft">O portal recusou o e-mail ou a senha duas vezes. As buscas (automática e manual) ficam paradas até você salvar o acesso de novo no botão Trocar acesso, lá em cima, para o portal não bloquear o usuário da empresa.</p>
             </div>
           )}
         </Card>
