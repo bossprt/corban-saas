@@ -70,6 +70,17 @@ test('tap: only the exact shape of our buttons is read', () => {
   for (const bad of ['', 'z:' + PROOF, 'y:abc', `a:${PROOF}`, `y:${PROOF}:1`, `b:${PROOF}:99`, `b:${PROOF}:-1`]) assert.equal(parseTap(bad), null, bad)
 })
 
+test('undo: "É pessoal" tapped by mistake offers one button back', () => {
+  const m = answerMessage({ result: 'personal', proof_id: PROOF })
+  assert.equal(m.text, 'Deixei de lado. Nada foi lançado.')
+  assert.deepEqual(labels(m), [['Desfazer']])
+  assert.deepEqual(datas(m), [`u:${PROOF}`])
+  assert.deepEqual(parseTap(`u:${PROOF}`), { action: 'undo', proof: PROOF, index: null })
+  assert.equal(parseTap(`u:${PROOF}:1`), null)
+  assert.equal(answerMessage({ result: 'undone' }).text, 'Desfeito. Olho esse Pix de novo na próxima leitura dos e-mails (são três por dia). Se não chegar pergunta nem aviso, resolva no Corban.')
+  assert.equal(answerMessage({ result: 'undo_old' }).text, 'Esse Pix é antigo demais para eu ler de novo. Se for da empresa, registre no Corban.')
+})
+
 type Call = { fn: string; args: Record<string, unknown> }
 function webhook(answer: unknown, over: Partial<WebhookDeps> = {}) {
   const calls: Call[] = []
@@ -77,7 +88,7 @@ function webhook(answer: unknown, over: Partial<WebhookDeps> = {}) {
   const done: string[] = []
   const deps: WebhookDeps = {
     secret: 'segredo',
-    rpc: async (fn, args) => { calls.push({ fn, args }); return { data: fn === 'api_answer_proof' ? answer : null, error: null } },
+    rpc: async (fn, args) => { calls.push({ fn, args }); return { data: fn === 'api_answer_proof' || fn === 'api_undo_personal' ? answer : null, error: null } },
     send: async (chat, out) => { sent.push({ chat, out }); return 900 },
     ackTap: async id => { done.push(`ack:${id}`) },
     clearButtons: async (chat, id) => { done.push(`clear:${chat}:${id}`) },
@@ -106,6 +117,15 @@ test('webhook: a tap in the private chat is passed on, answered and the buttons 
   assert.deepEqual(w.calls, [{ fn: 'api_answer_proof', args: { p_chat: String(CHAT), p_proof: PROOF, p_action: 'personal', p_index: null, p_text: null, p_reply_to: 77 } }])
   assert.deepEqual(w.done, ['ack:cb1', `clear:${CHAT}:77`])
   assert.deepEqual(w.sent.map(s => [s.chat, s.out.text]), [[String(CHAT), 'Deixei de lado. Nada foi lançado.']])
+  assert.deepEqual(datas(w.sent[0].out), [`u:${PROOF}`])
+})
+
+test('webhook: "Desfazer" has its own entrance in the database', async () => {
+  const w = webhook({ result: 'undone' })
+  assert.equal((await handleTelegramUpdate(post(tap(`u:${PROOF}`)), w.deps)).status, 200)
+  assert.deepEqual(w.calls, [{ fn: 'api_undo_personal', args: { p_chat: String(CHAT), p_proof: PROOF } }])
+  assert.deepEqual(w.done, ['ack:cb1', `clear:${CHAT}:77`])
+  assert.ok(w.sent[0].out.text.startsWith('Desfeito.'))
 })
 
 test('webhook: the follow-up question is remembered by its message', async () => {

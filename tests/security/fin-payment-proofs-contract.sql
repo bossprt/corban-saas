@@ -809,6 +809,50 @@ select pg_temp.chk('personal: set aside, without name, value or document',
 select pg_temp.send('tg_q3_again', pg_temp.p('tg_q3', 'Joao Pessoal', '13.00'));
 select pg_temp.chk('and the same receipt is never asked again', pg_temp.st('tg_q3_again', 'tg_q3') = 'duplicate');
 
+-- "É pessoal" tapped by mistake: the mark is removed and the same receipt is read and asked again.
+create or replace function pg_temp.undo(p_label text, p_proof uuid, p_chat text default '123456789') returns void language plpgsql as $f$
+begin
+  perform set_config('role', 'service_role', true);
+  insert into calls select p_label, public.api_undo_personal(p_chat, p_proof);
+  perform set_config('role', 'none', true);
+end $f$;
+insert into made select 'undo_q3', pg_temp.pid('tg_q3');
+select pg_temp.undo('tg_undo_chat', pg_temp.id('undo_q3'), '987654321');
+select pg_temp.undo('tg_undo_other', pg_temp.pid('tg_q1'));
+select pg_temp.chk('undo: another chat, or a receipt not set aside as personal, changes nothing',
+  pg_temp.res('tg_undo_chat') = 'gone' and pg_temp.res('tg_undo_other') = 'gone'
+  and pg_temp.stored('tg_q1') = 'rehearsed/unknown_payee' and exists (select 1 from public.fin_payment_proofs where id = pg_temp.id('undo_q3')));
+select pg_temp.undo('tg_undo3', pg_temp.id('undo_q3'));
+select pg_temp.chk('undo: the personal mark is removed',
+  pg_temp.res('tg_undo3') = 'undone' and not exists (select 1 from public.fin_payment_proofs where id = pg_temp.id('undo_q3')));
+select pg_temp.undo('tg_undo3_twice', pg_temp.id('undo_q3'));
+select pg_temp.chk('undo: tapping it again finds nothing', pg_temp.res('tg_undo3_twice') = 'gone');
+select pg_temp.send('tg_q3_back', pg_temp.p('tg_q3', 'Joao Pessoal', '13.00'));
+select pg_temp.chk('undo: the next reading of the same receipt asks again',
+  pg_temp.st('tg_q3_back', 'tg_q3') = 'received' and pg_temp.stored('tg_q3') = 'asking/unknown_payee'
+  and pg_temp.q_of('tg_q3_back', 'Joao Pessoal') is not null);
+select pg_temp.send('tg_u4', pg_temp.p('tg_u4', 'Ana Pessoal', '614.14'));
+select pg_temp.tap('tg_u4_no', 'tg_u4', 'personal');
+update public.fin_payment_proofs set paid_on = paid_on - 14 where message_id = 'tg_u4';
+select pg_temp.undo('tg_u4_undo', pg_temp.pid('tg_u4'));
+select pg_temp.chk('undo: a Pix the program no longer reads is not removed',
+  pg_temp.res('tg_u4_undo') = 'undo_old' and pg_temp.pid('tg_u4') is not null);
+select pg_temp.send('tg_u5', pg_temp.p('tg_u5', 'Rui Pessoal', '615.15'));
+select pg_temp.tap('tg_u5_no', 'tg_u5', 'personal');
+update public.fin_proof_settings set ask_from = ask_from + 1;
+select pg_temp.undo('tg_u5_undo', pg_temp.pid('tg_u5'));
+select pg_temp.chk('undo: a Pix from before the questions were turned on again is not removed',
+  pg_temp.res('tg_u5_undo') = 'undo_old' and pg_temp.pid('tg_u5') is not null);
+update public.fin_proof_settings set ask_from = ask_from - 1;
+update public.organization_modules set enabled = false where organization_id = (select org from ids) and module_key = 'financeiro';
+select pg_temp.undo('tg_u5_off', pg_temp.pid('tg_u5'));
+select pg_temp.chk('undo: with the finance module off the mark is kept, to be undone later',
+  pg_temp.res('tg_u5_off') = 'blocked' and pg_temp.pid('tg_u5') is not null);
+update public.organization_modules set enabled = true where organization_id = (select org from ids) and module_key = 'financeiro';
+select pg_temp.chk('undo: only the server may call it',
+  not has_function_privilege('authenticated', 'public.api_undo_personal(text,uuid)', 'execute')
+  and not has_function_privilege('anon', 'public.api_undo_personal(text,uuid)', 'execute'));
+
 -- Live.
 select pg_temp.settings_chat('live', '123456789');
 select pg_temp.bill('tg_t_live', 'Fornecedor Vivo', 131.00, 3);
@@ -1033,7 +1077,7 @@ select pg_temp.chk('replying to the question answers in that company only',
 ---------------------------------------------------------------------------------------------------------------------
 select check_name, ok from results order by ok, check_name;
 do $$ begin
-  if exists (select 1 from results where ok is not true) or (select count(*) from results) <> 153 then raise exception 'payment proofs contract failed'; end if;
+  if exists (select 1 from results where ok is not true) or (select count(*) from results) <> 161 then raise exception 'payment proofs contract failed'; end if;
 end $$;
 select 'payment proofs contract passed' as result;
 

@@ -13,6 +13,14 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ---
 
+## Baixa automática: ligada em Ensaio e "Desfazer" do "É pessoal" (08/12/2026)
+
+### Alterado
+- Ligada em Ensaio com o dono (robô próprio no Telegram, chave "Comprovantes", programa do Gmail 3x por dia); pergunta, resposta e aviso conferidos com um comprovante real. Nenhum lançamento é feito sozinho no Ensaio.
+
+### Adicionado
+- Botão "Desfazer" depois de "É pessoal": remove só a marca (não há nome, valor nem lançamento nela) e a pergunta volta na próxima leitura do e-mail. Vale na conversa particular da empresa e enquanto o programa ainda lê aquele e-mail. Publicado com o "pode publicar" do dono; migration `20261209042348_fin_proof_undo_personal_v1` aplicada em produção; contrato com 161 verificações.
+
 ## [Unreleased]
 
 ### Baixa automática por comprovante de Pix: publicada, desligada (08/12/2026)
