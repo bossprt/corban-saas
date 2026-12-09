@@ -174,6 +174,13 @@ begin
   if not exists (select 1 from public.fin_bank_accounts b where b.id = p_bank_account and b.organization_id = p_org and b.is_active) then
     raise exception 'fin_bank_account_invalid';
   end if;
+  -- Back to rehearsal: what came in for real and still waits is left for the screen. Answered in rehearsal it would
+  -- leave "A conferir" with nothing done.
+  update public.fin_payment_proofs p
+  set status = case when p.status <> 'asking' then p.status when p.reason = 'no_entry' then 'no_entry' else 'doubt' end,
+      ask_step = null, ask_message_id = null, options = null
+  where p.organization_id = p_org and p.ask_step is not null and v_mode = 'rehearsal'
+    and exists (select 1 from public.fin_proof_settings s where s.organization_id = p_org and s.mode = 'live');
   -- Another chat: what is still waiting is asked again there.
   update public.fin_payment_proofs p set ask_message_id = null, asked_at = null
   where p.organization_id = p_org and p.ask_step is not null
@@ -749,6 +756,7 @@ declare
   v_org uuid;
   v_known boolean;
   v_live boolean;
+  v_before boolean;
   v_next text;
   v_ids uuid[];
   v_account uuid;
@@ -761,6 +769,12 @@ declare
 begin
   if coalesce(p_chat, '') !~ '^[0-9]{5,20}$' then return jsonb_build_object('result', 'gone'); end if;
   if v_id is null and p_action = 'text' then
+    -- One chat may serve more than one company: words that reply to nothing are not guessed into one of them.
+    if p_reply_to is null and (select count(distinct p.organization_id) from public.fin_payment_proofs p
+        join public.fin_proof_settings c on c.organization_id = p.organization_id
+        where c.telegram_chat_id = p_chat and c.ask_from is not null and p.ask_step = 'text') > 1 then
+      return jsonb_build_object('result', 'which');
+    end if;
     select p.id into v_id from public.fin_payment_proofs p
     join public.fin_proof_settings c on c.organization_id = p.organization_id
     where c.telegram_chat_id = p_chat and c.ask_from is not null and p.ask_step = 'text'
@@ -794,7 +808,9 @@ begin
     return jsonb_build_object('result', 'blocked');
   end if;
   v_known := private.fin_proof_known(v_org, f.payee_key, f.cnpj);
-  v_live := s.mode = 'live';
+  -- A question asked before going live may be answered after it: older Pix are still not recorded.
+  v_live := s.mode = 'live' and f.paid_on >= s.start_on;
+  v_before := s.mode = 'live' and f.paid_on < s.start_on;
 
   if p_action = 'personal' then
     if f.status <> 'asking' then return jsonb_build_object('result', 'gone'); end if;
@@ -855,7 +871,7 @@ begin
       set status = case when v_live then 'approved' else 'rehearsed' end, entry_id = case when v_live then e.id end,
           options = null, ask_step = null, resolved_at = now()
       where id = f.id;
-      return jsonb_build_object('result', 'settled', 'rehearsal', not v_live, 'description', e.description,
+      return jsonb_build_object('result', 'settled', 'rehearsal', not v_live, 'before_start', v_before, 'description', e.description,
         'amount', f.amount::text, 'on', f.paid_on, 'registered', v_registered);
     end if;
   elsif p_action = 'account' then
@@ -937,7 +953,7 @@ begin
   update public.fin_payment_proofs
   set status = case when v_live then 'approved' else 'rehearsed' end, entry_id = v_entry, options = null, ask_step = null, resolved_at = now()
   where id = f.id;
-  return jsonb_build_object('result', 'created', 'rehearsal', not v_live, 'account', v_account_name, 'description', v_description,
+  return jsonb_build_object('result', 'created', 'rehearsal', not v_live, 'before_start', v_before, 'account', v_account_name, 'description', v_description,
     'amount', f.amount::text, 'on', f.paid_on, 'registered', v_registered);
 end
 $$;

@@ -57,6 +57,13 @@ test('answers: says what was done, or in rehearsal what would be', () => {
   for (const result of ['kept', 'gone', 'blocked', 'failed', 'anything']) assert.ok(answerMessage({ result }).text.length > 10, result)
 })
 
+test('answers: a Pix from before going live, and words that could belong to two companies', () => {
+  const old = { result: 'created', rehearsal: true, before_start: true, account: 'Outras despesas', description: 'Conserto', amount: '85.00', on: '2026-12-07', registered: null }
+  assert.equal(answerMessage(old).text, 'Esse Pix é de antes de ligar o “Valendo”: não lancei nada. Se precisar, registre no Corban.')
+  assert.equal(answerMessage({ ...old, result: 'settled' }).text, answerMessage(old).text)
+  assert.equal(answerMessage({ result: 'which' }).text, 'Há perguntas de mais de uma empresa nesta conversa. Use “Responder” na mensagem da pergunta certa.')
+})
+
 test('tap: only the exact shape of our buttons is read', () => {
   assert.deepEqual(parseTap(`y:${PROOF}`), { action: 'company', proof: PROOF, index: null })
   assert.deepEqual(parseTap(`a:${PROOF}:3`), { action: 'account', proof: PROOF, index: 3 })

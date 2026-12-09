@@ -63,6 +63,7 @@ Owner, 08/12: for a receiver not yet known, ask on Telegram whether it is the co
 - The script now reads Gmail through the Gmail API with `gmail.readonly`.
 - Second review (Codex, 08/12), fixed: a second identical receipt shows the payment already recorded; a list button of an older message is refused; a failed answer keeps its buttons; turning questions on no longer drops answers waiting at Telegram.
 - Same review, kept as is: a registered receiver with one matching bill is settled without asking (that is the feature); rehearsal registers receivers; the Administrador types the chat number (no proof of ownership).
+- Whole-branch review before publishing (08/12), fixed: a Pix from before "Valendo" is never recorded by a late answer; going back to rehearsal leaves waiting receipts on "A conferir"; with one chat in two companies, typed words must reply to the question.
 - Known limits: a confirmation that fails to arrive is not resent (the entry is on screen); a question that fails to send goes again only on a run that sends receipts (it stays on "A conferir").
 - Not checked: the real C6 e-mail through the Gmail API (`listarRecebedores` shows it at install, sending nothing); the new screen block was not seen in a browser.
 
@@ -311,7 +312,7 @@ Constants: label `Comprovantes`, sender `no-reply@c6bank.com.br`, subject `Confi
 
 ## Phase 4 — switch on (each line needs the owner's "pode")
 
-- [ ] Whole-branch independent review; ADR-0077 in `.ai/DECISIONS.md`, `.ai/CURRENT-TASK.md`, `.ai/CHANGELOG.md` in the same PR
+- [ ] Whole-branch independent review; ADR-0078 in `.ai/DECISIONS.md`, `.ai/CURRENT-TASK.md`, `.ai/CHANGELOG.md` in the same PR
 - [ ] Apply the migration in production, rename the file to the applied version, compare md5; merge
 - [ ] Owner: new Telegram bot used only by Corban, its token in Vercel (with `NEXT_PUBLIC_SITE_URL`); registers receivers, bank account, private chat id; turns the questions on; creates the key (use "Comprovantes"); installs and authorizes the script; pastes the key
 - [ ] Rehearsal: at least 1 week or 10 supplier receipts; compare each Telegram line with what he would have done

@@ -975,12 +975,65 @@ select pg_temp.fingerprints('tg_group_fp', pg_temp.key_a());
 select pg_temp.chk('changing to a group turns questions off',
   pg_temp.res('tg_group_now') = 'gone' and pg_temp.r('tg_group_fp')->>'ask_from' is null);
 
+-- Changing between rehearsal and live with questions waiting.
+select pg_temp.settings_chat('rehearsal', '123456789');
+select pg_temp.asking(true);
+update public.fin_proof_settings set ask_from = pg_temp.today() - 5 where organization_id = (select org from ids);
+select pg_temp.send('tg_m', pg_temp.p('tg_m1', 'Virada Antiga', '613.11', -1), pg_temp.p('tg_m2', 'Virada De Hoje', '613.22'));
+select pg_temp.settings_chat('live', '123456789');
+select pg_temp.tap('tg_m1_yes', 'tg_m1', 'company');
+select pg_temp.tap('tg_m1_acc', 'tg_m1', 'account', 0);
+select pg_temp.chk('a Pix from before going live is never recorded by an answer, and the answer says why',
+  pg_temp.res('tg_m1_acc') = 'created' and (pg_temp.r('tg_m1_acc')->>'rehearsal')::boolean
+  and (pg_temp.r('tg_m1_acc')->>'before_start')::boolean
+  and not exists (select 1 from public.fin_entries where organization_id = (select org from ids) and amount = 613.11));
+select pg_temp.tap('tg_m2_yes', 'tg_m2', 'company');
+select pg_temp.tap('tg_m2_acc', 'tg_m2', 'account', 0);
+select pg_temp.chk('a Pix of the day it went live is recorded',
+  pg_temp.res('tg_m2_acc') = 'created' and not (pg_temp.r('tg_m2_acc')->>'rehearsal')::boolean
+  and (pg_temp.r('tg_m2_acc')->>'before_start')::boolean is not true
+  and exists (select 1 from public.fin_entries where organization_id = (select org from ids) and amount = 613.22 and status = 'settled'));
+select pg_temp.send('tg_m3', pg_temp.p('tg_m3', 'Virada De Volta', '613.33'));
+select pg_temp.settings_chat('rehearsal', '123456789');
+select pg_temp.tap('tg_m3_yes', 'tg_m3', 'company');
+select pg_temp.chk('back to rehearsal: a real receipt waiting stays on the screen and Telegram stops asking',
+  pg_temp.res('tg_m3_yes') = 'gone' and pg_temp.stored('tg_m3') = 'doubt/unknown_payee'
+  and (select ask_step is null from public.fin_payment_proofs where id = pg_temp.pid('tg_m3')));
+
+-- The same private chat in two companies.
+update public.fin_bank_accounts set is_active = true where id = pg_temp.id('bank_b');
+select pg_temp.act_as((select admin_b from ids));
+set local role authenticated;
+select public.fin_save_proof_settings((select org_b from ids), pg_temp.id('bank_b'), 'rehearsal', '123456789');
+select public.fin_set_proof_asking((select org_b from ids), true);
+reset role;
+select pg_temp.raw('tg_b', pg_temp.key_b(), jsonb_build_object('proofs', jsonb_build_array(pg_temp.p('tg_b1', 'Loja Da B', '613.44'))));
+insert into made select 'tg_b1', id from public.fin_payment_proofs where organization_id = (select org_b from ids) and message_id = 'tg_b1';
+select pg_temp.send('tg_m4', pg_temp.p('tg_m4', 'Loja Da A', '613.55'));
+select pg_temp.tap('tg_m4_yes', 'tg_m4', 'company');
+select pg_temp.tap('tg_m4_other', 'tg_m4', 'other');
+select set_config('role', 'service_role', true);
+select public.api_answer_proof('123456789', pg_temp.id('tg_b1'), 'company', null, null, null);
+select public.api_answer_proof('123456789', pg_temp.id('tg_b1'), 'other', null, null, null);
+insert into calls select 'tg_loose', public.api_answer_proof('123456789', null, 'text', null, 'palavras soltas', null);
+select set_config('role', 'none', true);
+select pg_temp.chk('words not replying to a question are refused when two companies wait in the same chat',
+  pg_temp.res('tg_loose') = 'which'
+  and (select count(*) = 2 from public.fin_payment_proofs where id in (pg_temp.pid('tg_m4'), pg_temp.id('tg_b1')) and ask_step = 'text'));
+select public.api_note_proof_question('123456789', pg_temp.pid('tg_m4'), 904);
+select set_config('role', 'service_role', true);
+insert into calls select 'tg_replied', public.api_answer_proof('123456789', null, 'text', null, 'material de limpeza', 904);
+select set_config('role', 'none', true);
+select pg_temp.chk('replying to the question answers in that company only',
+  pg_temp.res('tg_replied') = 'created' and pg_temp.stored('tg_m4') = 'rehearsed/unknown_payee'
+  and (select ask_step = 'text' from public.fin_payment_proofs where id = pg_temp.id('tg_b1')));
+
 ---------------------------------------------------------------------------------------------------------------------
 -- End
 ---------------------------------------------------------------------------------------------------------------------
 select check_name, ok from results order by ok, check_name;
 do $$ begin
-  if exists (select 1 from results where ok is not true) or (select count(*) from results) <> 148 then raise exception 'payment proofs contract failed'; end if;
+  if exists (select 1 from results where ok is not true) or (select count(*) from results) <> 153 then raise exception 'payment proofs contract failed'; end if;
 end $$;
 select 'payment proofs contract passed' as result;
 

@@ -11,9 +11,10 @@ export type Question = { proof_id: string; step: 'company' | 'bill'; payee: stri
 export type Answer = {
   result: string; proof_id?: string; bills?: Bill[]; accounts?: string[]; other_open?: boolean
   entry?: { description: string; amount: string; on: string }
-  rehearsal?: boolean; description?: string; account?: string; amount?: string; on?: string; registered?: string | null
+  rehearsal?: boolean; before_start?: boolean; description?: string; account?: string; amount?: string; on?: string; registered?: string | null
 }
 
+const BEFORE_START = 'Esse Pix é de antes de ligar o “Valendo”: não lancei nada. Se precisar, registre no Corban.'
 const day = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
 const money = (v: string | undefined) => brl(String(v ?? ''))
 
@@ -60,11 +61,13 @@ export function answerMessage(a: Answer): Outgoing {
       }
     case 'settled': {
       const line = `${a.description} · ${money(a.amount)}`
+      if (a.before_start) return { text: BEFORE_START }
       if (a.rehearsal) return { text: `ENSAIO: ${registered ? `cadastrei ${a.registered}` : 'anotei'}. Valendo, eu daria baixa:\n${line} · ${day(a.on ?? '')}.` }
       return { text: `✅ ${registered ? `${registered} e dei baixa` : 'Dei baixa'}:\n${line} · paga em ${day(a.on ?? '')}.` }
     }
     case 'created': {
       const line = `${a.account} · ${a.description} · ${money(a.amount)} · ${day(a.on ?? '')}.`
+      if (a.before_start) return { text: BEFORE_START }
       if (a.rehearsal) return { text: `ENSAIO: nada foi lançado. Valendo, eu lançaria como paga:\n${line}` }
       return { text: `✅ ${registered ? `${registered} e lancei como paga` : 'Lancei como paga'}:\n${line}` }
     }
@@ -72,6 +75,8 @@ export function answerMessage(a: Answer): Outgoing {
       return { text: 'Deixei de lado. Nada foi lançado.' }
     case 'kept':
       return { text: 'Certo, não lancei nada novo.' }
+    case 'which':
+      return { text: 'Há perguntas de mais de uma empresa nesta conversa. Use “Responder” na mensagem da pergunta certa.' }
     case 'stale':
       return { text: 'Essa mensagem é antiga. Responda na mais recente.' }
     case 'gone':

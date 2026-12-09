@@ -15,6 +15,15 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ## [Unreleased]
 
+### Baixa automática por comprovante de Pix: publicada, desligada (08/12/2026)
+- Adicionado (dono: "pode fazer", depois "pode publicar"): perguntas pelo Telegram. Para um recebedor desconhecido, sem conta lançada ou com valor diferente, o sistema pergunta se o Pix é da empresa. "Pessoal" apaga nome, valor e CNPJ; "da empresa" mostra a conta em aberto do mesmo valor ou quatro categorias e "Outra (escrever)", e lança a despesa já paga. Só o chat particular da empresa responde, uma vez por pergunta.
+- Segurança: o programa do Gmail passou a pedir só leitura (`gmail.readonly`). Segunda revisão (Codex) achou quatro falhas, consertadas antes da publicação (comprovante repetido mostra o lançamento já feito; botão de mensagem antiga é recusado; resposta que falha mantém os botões; ligar as perguntas não descarta respostas pendentes).
+- Segurança (revisão do conjunto antes de publicar), três consertos: um Pix de antes do "Valendo" nunca é lançado por uma resposta atrasada; ao voltar para o ensaio, o que espera fica em "A conferir"; com a mesma conversa em duas empresas, o texto digitado precisa responder à pergunta.
+- Nada liga sozinho: falta o robô do Telegram (`TELEGRAM_BOT_TOKEN`), a configuração do administrador, a chave "Comprovantes" e a instalação do programa no Gmail. Começa em ensaio. Decisão: ADR-0078.
+
+### Simulador: perfis fixos PROSESP (04/12/2026, só dados)
+- Dado de produção, sem PR e sem migration, com o ok do dono: quatro perfis fixos PROSESP criados e publicados no simulador (vigência 05/12). Uma das combinações de prazo longo ficou sem fator por não haver o número informado.
+
 ### Banco Valor: botão Trocar acesso em destaque (08/12/2026)
 - Alterado: em Configuração > Banco Valor, "Trocar acesso" virou botão ao lado de "Testar" (antes era um link fechado no rodapé). Quando o portal recusa a senha, aparece um aviso vermelho no topo com o botão, e o formulário já vem aberto, com Cancelar. "Testar" e "Salvar data" com texto mais forte. Sem mudança no banco.
 
@@ -49,6 +58,7 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ### Segurança: contrato duplicado fora do escopo (04/12/2026)
 - Segurança: em Novo contrato e na importação de contratos, um banco + ADE que já existe só devolve o contrato existente a quem pode vê-lo. Para quem não pode, o sistema recusa com "Já existe um contrato com esse banco e número (ADE). Peça ao gestor para conferir.", sem abrir nem informar o contrato, e nada é duplicado. Migration `20261204121818_direct_proposal_duplicate_scope_v1`; teste `tests/security/direct-proposal-duplicate-scope-contract.sql`.
+
 ### Baixa automática por comprovante de Pix, fase 3: programa do Gmail, ainda não instalado (03/12/2026)
 - Adicionado: `integrations/gmail-comprovantes/` (Apps Script + passo a passo). Lê o marcador "Comprovantes", só envia recebedores cadastrados, sem CPF; três rodadas por dia; falha de propósito para o Google avisar o dono (recusa do servidor, e-mail não lido, sem assinatura do banco, 7 dias sem e-mail do banco).
 - Segurança (revisão independente): texto escrito por quem manda um Pix não é lido como pagamento nosso; e-mail do banco com outro remetente ou assunto é avisado em vez de ignorado; arquivos sem caracteres invisíveis.
@@ -65,6 +75,7 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 - Adicionado (desenho v2 aprovado pelo dono): ligação recebedor do Pix → fornecedor, registro de comprovantes usados, regra que só baixa quando há exatamente uma conta aberta, manual, de mesmo valor, vencida ou a vencer em 10 dias; dúvida só é resolvida por pessoa logada; começa em modo ensaio (não grava nada).
 - Segurança: chave com escopo `proofs.write`, que não pode ser combinado com outro; entradas só pelo servidor; CPF no nome do recebedor não é gravado.
 - Migration `20261204000000_fin_payment_proofs_v1` **não aplicada em produção**; contrato `tests/security/fin-payment-proofs-contract.sql` (101 verificações). Faltam telas, entrada da API, aviso no Telegram e o programa do Gmail (fases 2 a 4).
+
 ### Testes de segurança antigos que falhavam (03/12/2026)
 - Corrigido (só testes, sem migration): o inventário de funções privilegiadas passa a conhecer a única exceção, o link de cadastro de vendedor (ADR-0072), pela assinatura exata e exigindo a conferência do token; o contrato do financeiro usa o fuso de São Paulo (falhava entre 21h e meia-noite).
 
