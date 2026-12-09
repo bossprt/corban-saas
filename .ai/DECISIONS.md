@@ -661,3 +661,4 @@
 - **Limites aceitos:** um robô por instalação, usado só pelo Corban; o administrador digita o número do chat (sem prova de posse); confirmação que não chega não é reenviada; recebedor cadastrado com uma única conta igual é baixado sem perguntar.
 - **Falta:** amostra de e-mail de Pix devolvido antes de "Valendo".
 - **Produção (08/12/2026):** aplicada como `20261209004401` (md5 conferido), desligada.
+- **"Desfazer" (08/12/2026, pedido do dono):** o "É pessoal" tocado sem querer não podia ser desfeito. Em vez de guardar nome e valor por um tempo (a promessa é apagar), desfazer remove a marca e o programa relê o mesmo e-mail. Custo: a pergunta volta na próxima rodada, não na hora.

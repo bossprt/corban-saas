@@ -1,5 +1,5 @@
 // Pix receipts: the questions asked on Telegram and what comes back. The database decides everything
-// (public.api_answer_proof); here are the words, the buttons and the checks of who is talking. The database client and
+// (public.api_answer_proof and api_undo_personal); here are the words, the buttons and the checks of who is talking. The database client and
 // the senders come from the caller, so the whole behaviour is testable without a server. Nothing is logged.
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { brl } from './labels'
@@ -19,11 +19,11 @@ const day = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
 const money = (v: string | undefined) => brl(String(v ?? ''))
 
 // What goes in a button (Telegram allows 64 bytes): one letter, the receipt and, for a list, the position.
-const ACTIONS = { y: 'company', n: 'personal', b: 'bill', x: 'none', a: 'account', o: 'other', s: 'dup_same', d: 'dup_other' } as const
+const ACTIONS = { y: 'company', n: 'personal', b: 'bill', x: 'none', a: 'account', o: 'other', s: 'dup_same', d: 'dup_other', u: 'undo' } as const
 const WITH_INDEX = new Set(['b', 'a'])
 
 export function parseTap(data: string): { action: string; proof: string; index: number | null } | null {
-  const m = /^([ynbxaosd]):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?::([0-9]))?$/.exec(data)
+  const m = /^([ynbxaosdu]):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?::([0-9]))?$/.exec(data)
   if (!m || WITH_INDEX.has(m[1]) !== (m[3] !== undefined)) return null
   return { action: ACTIONS[m[1] as keyof typeof ACTIONS], proof: m[2], index: m[3] === undefined ? null : Number(m[3]) }
 }
@@ -72,7 +72,11 @@ export function answerMessage(a: Answer): Outgoing {
       return { text: `✅ ${registered ? `${registered} e lancei como paga` : 'Lancei como paga'}:\n${line}` }
     }
     case 'personal':
-      return { text: 'Deixei de lado. Nada foi lançado.' }
+      return { text: 'Deixei de lado. Nada foi lançado.', ...(id ? { buttons: [[{ text: 'Desfazer', data: `u:${id}` }]] } : {}) }
+    case 'undone':
+      return { text: 'Desfeito. Olho esse Pix de novo na próxima leitura dos e-mails (são três por dia) e pergunto o que faltar.' }
+    case 'undo_old':
+      return { text: 'Esse Pix é antigo demais para eu ler de novo. Se for da empresa, registre no Corban.' }
     case 'kept':
       return { text: 'Certo, não lancei nada novo.' }
     case 'which':
@@ -137,12 +141,19 @@ export async function handleTelegramUpdate(request: Request, deps: WebhookDeps):
   const message = update?.message
   let chatId: string | null
   let args: Record<string, unknown>
+  let fn = 'api_answer_proof'
+  let tappedProof: string | null = null
   if (tap) {
     chatId = ownChat(tap.message?.chat, tap.from)
     const parsed = typeof tap.data === 'string' ? parseTap(tap.data) : null
     if (!chatId || !parsed) return ok()
     const tapped = tap.message?.message_id
+    tappedProof = parsed.proof
     args = { p_chat: chatId, p_proof: parsed.proof, p_action: parsed.action, p_index: parsed.index, p_text: null, p_reply_to: typeof tapped === 'number' ? tapped : null }
+    if (parsed.action === 'undo') {
+      fn = 'api_undo_personal'
+      args = { p_chat: chatId, p_proof: parsed.proof }
+    }
     await quietly(() => deps.ackTap(String(tap.id)))
   } else {
     chatId = ownChat(message?.chat, message?.from)
@@ -154,7 +165,7 @@ export async function handleTelegramUpdate(request: Request, deps: WebhookDeps):
 
   let answer: Answer | null = null
   try {
-    const { data, error } = await deps.rpc('api_answer_proof', args)
+    const { data, error } = await deps.rpc(fn, args)
     if (!error && data && typeof data === 'object') answer = data as Answer
   } catch { /* told below */ }
   const chat = chatId
@@ -167,7 +178,8 @@ export async function handleTelegramUpdate(request: Request, deps: WebhookDeps):
   if (typeof buttonsOf === 'number' && answer.result !== 'failed' && answer.result !== 'blocked') await quietly(() => deps.clearButtons(chat, buttonsOf))
   // Words nobody asked for are left alone.
   if (!tap && answer.result === 'gone') return ok()
-  const next = answer
+  // The database keeps nothing of a personal Pix and says only that: the button to undo needs the receipt tapped.
+  const next = answer.result === 'personal' && tappedProof ? { ...answer, proof_id: tappedProof } : answer
   await quietly(async () => {
     const sentId = await deps.send(chat, answerMessage(next))
     if (sentId && next.proof_id && STEPS.has(next.result)) {
