@@ -1,6 +1,7 @@
 -- "É pessoal" tapped by mistake on Telegram (asked by the owner, 08/12/2026). A receipt set aside as personal keeps no
 -- name, value or document, so undoing removes that mark: the program reads the same e-mail again on its next run and
--- the question comes back. Only a receipt marked personal can be removed this way (it moved no money and has no entry),
+-- it is decided again (asked, unless that receiver became known meanwhile). Only a receipt marked personal can be removed
+-- this way (it moved no money and has no entry),
 -- from the company's own private chat, and while the program still reads that e-mail (it looks 14 days back).
 create or replace function public.api_undo_personal(p_chat text, p_proof uuid)
 returns jsonb

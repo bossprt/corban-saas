@@ -142,7 +142,7 @@
 ## Baixa automática por comprovante de Pix (em Ensaio desde 08/12/2026)
 - Plano: `docs/superpowers/plans/2026-12-03-baixa-automatica-comprovantes.md`; decisão: ADR-0078. Migration `20261209004401_fin_payment_proofs_v1` em produção.
 - Ligada em Ensaio: robô, chave "Comprovantes" e programa do Gmail (3x por dia) instalados; recebedores são aprendidos pelas respostas.
-- "Desfazer" do "É pessoal": pronto e testado, **aguardando o "pode" do dono para publicar** (migration `20261210000000_fin_proof_undo_personal_v1`).
+- "Desfazer" do "É pessoal" publicado em 08/12 (migration `20261209042348_fin_proof_undo_personal_v1`); falta ver o botão no Telegram do dono.
 - Antes de "Valendo": 1 semana ou 10 comprovantes (a partir de 15/12) e amostra real de e-mail de Pix **devolvido**.
 
 ## Validado com o dono
