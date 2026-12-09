@@ -85,7 +85,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const firstSetup = shown.find(n => n.key === 'comercial' || n.key === 'configuracoes')?.key
   const items: NavItem[] = portal ? PORTAL_NAV : shown.map(({ key, href, label, sections }) => ({
     key, href, label, sections, ...(key === firstSetup ? { divider: true } : {}),
-    ...(key === 'comercial' ? { children: REGISTRATIONS.filter(r => !r.teamOnly || canManageTeam(membership.role)).map(r => ({ href: r.href, label: r.label })) } : {}),
+    ...(key === 'comercial' ? { children: REGISTRATIONS.filter(r => (!r.teamOnly || canManageTeam(membership.role)) && (!r.financeOnly || can(access, 'financeiro.view'))).map(r => ({ href: r.href, label: r.label })) } : {}),
     ...(key === 'financeiro' ? { children: FINANCE_PAGES } : {}),
     ...(key === 'vendas' ? { children: SALES_PAGES } : {}),
     ...(key === 'hoje' ? { children: hoje.length ? hoje : undefined } : {}),

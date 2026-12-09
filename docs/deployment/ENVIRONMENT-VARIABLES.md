@@ -15,6 +15,11 @@ Verificação local sem imprimir valores: `npm run preflight` (ou `npm run prefl
 |---|---|---|---|---|---|
 | `NEXT_PUBLIC_SITE_URL` | `lib/site-origin.ts` (links de convite e de recuperação de senha) | não (é só uma origem) | sim | `https://app.suaempresa.com.br` (sem barra, sem caminho) | o código usa a origem da própria requisição apenas se for do mesmo host; senão o e-mail sai sem redirecionamento e o convidado cai fora do fluxo de criar senha. `npm run preflight` marca BLOCKED em produção |
 
+## Opcionais
+| Variável | Onde | Servidor-only? | Pública? | Exemplo | Se faltar |
+|---|---|---|---|---|---|
+| `TELEGRAM_BOT_TOKEN` | `lib/telegram.server.ts` (avisos e perguntas da baixa automática por comprovante de Pix) | **SIM** | **NUNCA** | token de um robô usado **só pelo Corban** (segredo). Ligar as perguntas registra o endereço `/api/v1/telegram/webhook` nesse robô e substitui qualquer outro uso dele; o segredo do webhook é derivado do token, então trocar o token exige ligar as perguntas de novo | nenhum aviso nem pergunta é enviado e o webhook responde 404; os comprovantes são tratados normalmente |
+
 ## Fornecidas pela plataforma
 | Variável | Origem |
 |---|---|

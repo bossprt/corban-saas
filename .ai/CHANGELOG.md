@@ -15,6 +15,15 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ## [Unreleased]
 
+### Baixa automática por comprovante de Pix: publicada, desligada (08/12/2026)
+- Adicionado (dono: "pode fazer", depois "pode publicar"): perguntas pelo Telegram. Para um recebedor desconhecido, sem conta lançada ou com valor diferente, o sistema pergunta se o Pix é da empresa. "Pessoal" apaga nome, valor e CNPJ; "da empresa" mostra a conta em aberto do mesmo valor ou quatro categorias e "Outra (escrever)", e lança a despesa já paga. Só o chat particular da empresa responde, uma vez por pergunta.
+- Segurança: o programa do Gmail passou a pedir só leitura (`gmail.readonly`). Segunda revisão (Codex) achou quatro falhas, consertadas antes da publicação (comprovante repetido mostra o lançamento já feito; botão de mensagem antiga é recusado; resposta que falha mantém os botões; ligar as perguntas não descarta respostas pendentes).
+- Segurança (revisão do conjunto antes de publicar), três consertos: um Pix de antes do "Valendo" nunca é lançado por uma resposta atrasada; ao voltar para o ensaio, o que espera fica em "A conferir"; com a mesma conversa em duas empresas, o texto digitado precisa responder à pergunta.
+- Nada liga sozinho: falta o robô do Telegram (`TELEGRAM_BOT_TOKEN`), a configuração do administrador, a chave "Comprovantes" e a instalação do programa no Gmail. Começa em ensaio. Decisão: ADR-0078. Migration aplicada em produção como `20261209004401_fin_payment_proofs_v1` (md5 dos statements igual ao arquivo; RLS e permissões conferidas; nenhuma empresa configurada).
+
+### Simulador: perfis fixos PROSESP (04/12/2026, só dados)
+- Dado de produção, sem PR e sem migration, com o ok do dono: quatro perfis fixos PROSESP criados e publicados no simulador (vigência 05/12). Uma das combinações de prazo longo ficou sem fator por não haver o número informado.
+
 ### Banco Valor: botão Trocar acesso em destaque (08/12/2026)
 - Alterado: em Configuração > Banco Valor, "Trocar acesso" virou botão ao lado de "Testar" (antes era um link fechado no rodapé). Quando o portal recusa a senha, aparece um aviso vermelho no topo com o botão, e o formulário já vem aberto, com Cancelar. "Testar" e "Salvar data" com texto mais forte. Sem mudança no banco.
 
@@ -49,6 +58,26 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ### Segurança: contrato duplicado fora do escopo (04/12/2026)
 - Segurança: em Novo contrato e na importação de contratos, um banco + ADE que já existe só devolve o contrato existente a quem pode vê-lo. Para quem não pode, o sistema recusa com "Já existe um contrato com esse banco e número (ADE). Peça ao gestor para conferir.", sem abrir nem informar o contrato, e nada é duplicado. Migration `20261204121818_direct_proposal_duplicate_scope_v1`; teste `tests/security/direct-proposal-duplicate-scope-contract.sql`.
+
+### Baixa automática por comprovante de Pix, fase 3: programa do Gmail, ainda não instalado (03/12/2026)
+- Adicionado: `integrations/gmail-comprovantes/` (Apps Script + passo a passo). Lê o marcador "Comprovantes", só envia recebedores cadastrados, sem CPF; três rodadas por dia; falha de propósito para o Google avisar o dono (recusa do servidor, e-mail não lido, sem assinatura do banco, 7 dias sem e-mail do banco).
+- Segurança (revisão independente): texto escrito por quem manda um Pix não é lido como pagamento nosso; e-mail do banco com outro remetente ou assunto é avisado em vez de ignorado; arquivos sem caracteres invisíveis.
+- `npm run test:unit` passa a rodar também os testes do programa (395 testes). O programa não foi instalado nem autorizado em conta Google; o texto real do e-mail do C6 vem do desenho aprovado e precisa ser conferido no ensaio.
+- Corrigido (04/12/2026, após conferir e-mails reais com a autorização do dono): o e-mail de Pix **recebido** do C6 tem o mesmo remetente e assunto do enviado e geraria um aviso de erro a cada recebimento; agora é deixado de lado sem aviso, salvo se não tiver a assinatura do banco ou falar em devolução/estorno. Frase do Pix enviado e assinatura do banco conferem com o que o programa espera (397 testes). Falta amostra de Pix devolvido.
+- Proteção contra devolução (04/12/2026, aprovada pelo dono): Pix recebido de um recebedor **cadastrado** gera um aviso (uma vez) para conferir se a conta continua paga; os demais recebidos seguem ignorados, e recebido cujo remetente não dá para ler também é avisado. Nada disso é enviado ao Corban (398 testes).
+
+### Baixa automática por comprovante de Pix, fase 2: entrada, telas e aviso, ainda não publicada (03/12/2026)
+- Adicionado (imagem aprovada pelo dono): `POST /api/v1/payment-proofs` e `GET /api/v1/payment-proofs/receivers`; aviso no Telegram (`TELEGRAM_BOT_TOKEN`, opcional); tela "A conferir" no Financeiro; "Recebedores do Pix" em Cadastros (conta, grupo do Telegram, Ensaio/Valendo com confirmação); histórico "Baixado automaticamente"; uso de chave "Comprovantes".
+- Segurança (revisão independente): aviso do Telegram que não chega fica registrado e aparece nas telas (`notice_failed_at`, `api_note_proof_notice`, só pelo servidor); "Valendo" exige o grupo do Telegram; recebedor desativado com Pix pendente é avisado na tela. Contrato com 107 verificações.
+- Conferido na tela com banco local e empresa inventada (dados removidos depois). A chamada completa com uma chave de verdade ainda não foi feita. Nada em produção.
+
+### Baixa automática por comprovante de Pix, fase 1: regra no banco, ainda não publicada (03/12/2026)
+- Adicionado (desenho v2 aprovado pelo dono): ligação recebedor do Pix → fornecedor, registro de comprovantes usados, regra que só baixa quando há exatamente uma conta aberta, manual, de mesmo valor, vencida ou a vencer em 10 dias; dúvida só é resolvida por pessoa logada; começa em modo ensaio (não grava nada).
+- Segurança: chave com escopo `proofs.write`, que não pode ser combinado com outro; entradas só pelo servidor; CPF no nome do recebedor não é gravado.
+- Migration `20261204000000_fin_payment_proofs_v1` **não aplicada em produção**; contrato `tests/security/fin-payment-proofs-contract.sql` (101 verificações). Faltam telas, entrada da API, aviso no Telegram e o programa do Gmail (fases 2 a 4).
+
+### Testes de segurança antigos que falhavam (03/12/2026)
+- Corrigido (só testes, sem migration): o inventário de funções privilegiadas passa a conhecer a única exceção, o link de cadastro de vendedor (ADR-0072), pela assinatura exata e exigindo a conferência do token; o contrato do financeiro usa o fuso de São Paulo (falhava entre 21h e meia-noite).
 
 ### Busca na Bevicred: só tabelas da Bevicred (03/12/2026)
 - Corrigido (dono, primeira busca real na Bevicred): a lista de tabelas de um contrato vindo da Bevicred misturava as tabelas do mesmo banco de outra promotora (mesmo código do banco, comissão diferente). Agora a busca oferece, escolhe sozinha e lembra apenas tabelas da promotora Bevicred; a planilha da Efetiva Mais continua só com as da Efetivamais. A associação "nome da Bevicred -> tabela do Corban" segue como antes: escolhida uma vez, os próximos contratos com o mesmo nome entram direto. Sem mudança no banco.

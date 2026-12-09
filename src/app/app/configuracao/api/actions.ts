@@ -3,8 +3,8 @@
 import { revalidatePath } from 'next/cache'
 import { requireAppContext } from '@/lib/appContext'
 
-// One use per key: leads (CRM, site) or contracts (a bank or partner system such as NASP).
-const SCOPES = ['leads.write', 'contracts.write']
+// One use per key: leads (CRM, site), contracts (a bank or partner system such as NASP) or the Pix receipts reader.
+const SCOPES = ['leads.write', 'contracts.write', 'proofs.write']
 
 export type CreateKeyState = { key?: string; error?: string }
 

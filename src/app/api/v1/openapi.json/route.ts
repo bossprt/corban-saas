@@ -140,6 +140,69 @@ const spec = {
         },
       },
     },
+    '/payment-proofs': {
+      post: {
+        summary: 'Enviar comprovantes de Pix',
+        description: 'Chave com uso "Comprovantes". Envie de 1 a 50 comprovantes. A resposta diz só se cada e-mail foi recebido; o que aconteceu com o dinheiro vai apenas para o responsável da empresa.',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['proofs'],
+                properties: {
+                  proofs: {
+                    type: 'array',
+                    minItems: 1,
+                    maxItems: 50,
+                    items: {
+                      type: 'object',
+                      required: ['message_id', 'kind', 'payee_name', 'amount', 'paid_on', 'received_at'],
+                      properties: {
+                        message_id: { type: 'string', maxLength: 64, description: 'Identificador do e-mail. Repetir não registra de novo.' },
+                        kind: { type: 'string', enum: ['sent', 'returned'] },
+                        payee_name: { type: 'string', maxLength: 120, description: 'Nome do recebedor. Nunca envie CPF.' },
+                        cnpj: { type: 'string', description: '14 dígitos, opcional.' },
+                        amount: { type: 'string', pattern: '^[0-9]{1,9}(\.[0-9]{1,2})?$' },
+                        paid_on: { type: 'string', format: 'date' },
+                        received_at: { type: 'string', format: 'date-time' },
+                        seen: { type: 'boolean', description: 'No ensaio: já foi avisado antes.' },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'mode (rehearsal ou live) e, por e-mail, received, duplicate, ignored ou invalid' },
+          '400': { description: 'JSON inválido' },
+          '401': { description: 'Chave inválida ou revogada' },
+          '402': { description: 'Mensalidade em atraso' },
+          '403': { description: 'Chave sem escopo ou módulo desligado' },
+          '409': { description: 'Baixa automática ainda não configurada (not_configured)' },
+          '422': { description: 'Dados inválidos', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+          '429': { description: 'Limite de chamadas por minuto atingido' },
+          '503': { description: 'Corban indisponível: tente de novo' },
+        },
+      },
+    },
+    '/payment-proofs/receivers': {
+      get: {
+        summary: 'Recebedores cadastrados (embaralhados)',
+        description: 'Chave com uso "Comprovantes". Devolve o modo e o SHA-256 de cada recebedor ativo ("name:NOME" e "cnpj:NUMERO"), para o leitor enviar os Pix deles. Quando ask_from vem preenchido, o sistema também pergunta no Telegram sobre os Pix desse dia em diante, e o leitor envia os de qualquer recebedor.',
+        responses: {
+          '200': { description: 'mode, fingerprints e ask_from (data ou null)' },
+          '401': { description: 'Chave inválida ou revogada' },
+          '402': { description: 'Mensalidade em atraso' },
+          '403': { description: 'Chave sem escopo ou módulo desligado' },
+          '409': { description: 'Baixa automática ainda não configurada (not_configured)' },
+          '429': { description: 'Limite de chamadas por minuto atingido' },
+        },
+      },
+    },
   },
 }
 

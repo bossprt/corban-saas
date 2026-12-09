@@ -11,6 +11,6 @@
     "plugins": [],
     "types": ["node"]
   },
-  "include": ["./**/*.ts", "../../src/lib/imports/**/*.ts", "../../src/lib/rbac.ts", "../../src/lib/tenant.ts", "../../src/lib/commission/**/*.ts", "../../src/lib/commercial.ts", "../../src/lib/receipts/**/*.ts", "../../src/lib/pix.ts"],
+  "include": ["./**/*.ts", "../../src/lib/imports/**/*.ts", "../../src/lib/rbac.ts", "../../src/lib/tenant.ts", "../../src/lib/commission/**/*.ts", "../../src/lib/commercial.ts", "../../src/lib/receipts/**/*.ts", "../../src/lib/pix.ts", "../../src/lib/finance/proof-notice.ts", "../../src/lib/finance/proof-api.ts", "../../src/lib/finance/telegram.ts", "../../src/lib/finance/proof-screen.ts", "../../src/lib/finance/proof-ask.ts"],
   "exclude": ["../../node_modules"]
 }

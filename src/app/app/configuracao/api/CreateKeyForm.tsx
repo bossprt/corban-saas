@@ -16,6 +16,7 @@ export function CreateKeyForm() {
           <select name="scope" defaultValue="leads.write" className="field mt-1.5 w-56">
             <option value="leads.write">Leads (CRM, site)</option>
             <option value="contracts.write">Contratos (sistema do banco)</option>
+            <option value="proofs.write">Comprovantes (baixa automática)</option>
           </select>
         </label>
         <Button type="submit" disabled={pending}>{pending ? 'Criando...' : 'Criar chave'}</Button>

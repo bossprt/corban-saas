@@ -1,6 +1,6 @@
 // Everything the company registers lives under one menu item, "Cadastros" (owner decision 25/09/2026): the side menu lists
 // these entries under it and the hub page shows them as cards. Clients stay a separate item (daily work, not setup).
-export type Registration = { href: string; label: string; hint: string; teamOnly?: boolean }
+export type Registration = { href: string; label: string; hint: string; teamOnly?: boolean; financeOnly?: boolean }
 
 export const REGISTRATIONS: Registration[] = [
   { href: '/app/comercial/instituicoes', label: 'Bancos', hint: 'Bancos com que a empresa trabalha, IR retido na fonte e se paga imposto (pelas tabelas).' },
@@ -12,6 +12,7 @@ export const REGISTRATIONS: Registration[] = [
   { href: '/app/cadastros/vendedores', label: 'Vendedores', hint: 'Cada vendedor, o grupo dele e a categoria PF/PJ/SUB.' },
   { href: '/app/cadastros/documentos-banco', label: 'Documentos por banco', hint: 'O que cada banco e convênio pede de documento: vira o checklist da proposta.' },
   { href: '/app/comercial/fatores', label: 'Fatores', hint: 'Fatores diários e fixos usados nas simulações.' },
+  { href: '/app/cadastros/recebedores-pix', label: 'Recebedores do Pix', hint: 'Quem é quem nos Pix enviados, para a baixa automática das contas a pagar.', financeOnly: true },
   { href: '/app/equipe', label: 'Equipe', hint: 'Quem acessa o sistema, convites e o papel de cada pessoa.', teamOnly: true },
 ]
 

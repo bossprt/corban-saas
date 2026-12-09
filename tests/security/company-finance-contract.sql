@@ -4,6 +4,9 @@
 -- One transaction, rolled back.  psql -v ON_ERROR_STOP=1 -f tests/security/company-finance-contract.sql
 
 begin;
+-- The company works on Sao Paulo time: with the session in UTC, current_date is already tomorrow from 21:00 on and a
+-- settlement dated "today" is refused as a future date.
+set local timezone = 'America/Sao_Paulo';
 
 create temp table ids as
 select '00000000-0000-4000-8000-00000000c0b1'::uuid as org,
