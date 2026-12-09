@@ -77,7 +77,7 @@ test('undo: "É pessoal" tapped by mistake offers one button back', () => {
   assert.deepEqual(datas(m), [`u:${PROOF}`])
   assert.deepEqual(parseTap(`u:${PROOF}`), { action: 'undo', proof: PROOF, index: null })
   assert.equal(parseTap(`u:${PROOF}:1`), null)
-  assert.equal(answerMessage({ result: 'undone' }).text, 'Desfeito. Olho esse Pix de novo na próxima leitura dos e-mails (são três por dia) e pergunto o que faltar.')
+  assert.equal(answerMessage({ result: 'undone' }).text, 'Desfeito. Olho esse Pix de novo na próxima leitura dos e-mails (são três por dia). Se não chegar pergunta nem aviso, resolva no Corban.')
   assert.equal(answerMessage({ result: 'undo_old' }).text, 'Esse Pix é antigo demais para eu ler de novo. Se for da empresa, registre no Corban.')
 })
 

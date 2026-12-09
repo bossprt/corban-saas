@@ -74,7 +74,7 @@ export function answerMessage(a: Answer): Outgoing {
     case 'personal':
       return { text: 'Deixei de lado. Nada foi lançado.', ...(id ? { buttons: [[{ text: 'Desfazer', data: `u:${id}` }]] } : {}) }
     case 'undone':
-      return { text: 'Desfeito. Olho esse Pix de novo na próxima leitura dos e-mails (são três por dia) e pergunto o que faltar.' }
+      return { text: 'Desfeito. Olho esse Pix de novo na próxima leitura dos e-mails (são três por dia). Se não chegar pergunta nem aviso, resolva no Corban.' }
     case 'undo_old':
       return { text: 'Esse Pix é antigo demais para eu ler de novo. Se for da empresa, registre no Corban.' }
     case 'kept':

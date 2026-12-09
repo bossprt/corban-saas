@@ -844,6 +844,11 @@ select pg_temp.undo('tg_u5_undo', pg_temp.pid('tg_u5'));
 select pg_temp.chk('undo: a Pix from before the questions were turned on again is not removed',
   pg_temp.res('tg_u5_undo') = 'undo_old' and pg_temp.pid('tg_u5') is not null);
 update public.fin_proof_settings set ask_from = ask_from - 1;
+update public.organization_modules set enabled = false where organization_id = (select org from ids) and module_key = 'financeiro';
+select pg_temp.undo('tg_u5_off', pg_temp.pid('tg_u5'));
+select pg_temp.chk('undo: with the finance module off the mark is kept, to be undone later',
+  pg_temp.res('tg_u5_off') = 'blocked' and pg_temp.pid('tg_u5') is not null);
+update public.organization_modules set enabled = true where organization_id = (select org from ids) and module_key = 'financeiro';
 select pg_temp.chk('undo: only the server may call it',
   not has_function_privilege('authenticated', 'public.api_undo_personal(text,uuid)', 'execute')
   and not has_function_privilege('anon', 'public.api_undo_personal(text,uuid)', 'execute'));
@@ -1072,7 +1077,7 @@ select pg_temp.chk('replying to the question answers in that company only',
 ---------------------------------------------------------------------------------------------------------------------
 select check_name, ok from results order by ok, check_name;
 do $$ begin
-  if exists (select 1 from results where ok is not true) or (select count(*) from results) <> 160 then raise exception 'payment proofs contract failed'; end if;
+  if exists (select 1 from results where ok is not true) or (select count(*) from results) <> 161 then raise exception 'payment proofs contract failed'; end if;
 end $$;
 select 'payment proofs contract passed' as result;
 

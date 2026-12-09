@@ -24,6 +24,12 @@ begin
      or exists (select 1 from public.api_keys k where k.id = f.api_key_id and k.revoked_at is not null) then
     return jsonb_build_object('result', 'gone');
   end if;
+  -- Blocked, the same e-mail would be refused: the mark stays, to be undone later.
+  if not exists (select 1 from public.organization_modules m where m.organization_id = v_org and m.module_key = 'financeiro' and m.enabled)
+     or not exists (select 1 from public.organizations o where o.id = v_org and coalesce(o.is_active, true))
+     or coalesce((private.billing_summary(v_org) ->> 'blocked')::boolean, false) then
+    return jsonb_build_object('result', 'blocked');
+  end if;
   -- Removing the mark is only worth it if the same e-mail will be asked about again: still read by the program, and not
   -- from before the questions (or "Valendo") started.
   if f.paid_on < (now() at time zone 'America/Sao_Paulo')::date - 12 or f.paid_on < s.ask_from
