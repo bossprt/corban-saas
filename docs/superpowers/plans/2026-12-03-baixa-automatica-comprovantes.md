@@ -92,7 +92,7 @@ Owner, 08/12: for a receiver not yet known, ask on Telegram whether it is the co
 ## File Structure
 
 ```
-supabase/migrations/20261204000000_fin_payment_proofs_v1.sql   tables, rule, functions, key scope
+supabase/migrations/20261209004401_fin_payment_proofs_v1.sql   tables, rule, functions, key scope
 tests/security/fin-payment-proofs-contract.sql                 the whole rule, one rolled-back transaction
 src/app/api/v1/payment-proofs/route.ts                         POST proofs
 src/app/api/v1/payment-proofs/receivers/route.ts               GET fingerprints
@@ -111,7 +111,7 @@ integrations/gmail-comprovantes/test/leitor.test.js
 ### Task 1: Tables, key scope, receiver links and settings
 
 **Files:**
-- Create: `supabase/migrations/20261204000000_fin_payment_proofs_v1.sql`
+- Create: `supabase/migrations/20261209004401_fin_payment_proofs_v1.sql`
 - Create: `tests/security/fin-payment-proofs-contract.sql` (conventions of `tests/security/company-finance-contract.sql`: `pg_temp.act_as`, `results` table, rollback)
 
 **Interfaces:**

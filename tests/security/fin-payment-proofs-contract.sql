@@ -1,4 +1,4 @@
--- Contract test for 20261204000000_fin_payment_proofs_v1: a receipt of a Pix sent (C6 e-mail) settles the one matching
+-- Contract test for 20261209004401_fin_payment_proofs_v1: a receipt of a Pix sent (C6 e-mail) settles the one matching
 -- open manual payable; anything unsure waits for a signed-in person. All names and values are fictitious.
 -- One transaction, rolled back.  psql -v ON_ERROR_STOP=1 -f tests/security/fin-payment-proofs-contract.sql
 

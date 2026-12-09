@@ -660,3 +660,4 @@
 - **Regras:** começa desligada e em ensaio (nada é baixado nem lançado); "Valendo" só por administrador, com data de início; CPF, chave Pix, agência e conta de quem recebe não são guardados; dinheiro em `numeric`; desfazer é o estorno normal e o mesmo e-mail não baixa de novo.
 - **Limites aceitos:** um robô por instalação, usado só pelo Corban; o administrador digita o número do chat (sem prova de posse); confirmação que não chega não é reenviada; recebedor cadastrado com uma única conta igual é baixado sem perguntar.
 - **Falta:** amostra de e-mail de Pix devolvido antes de "Valendo".
+- **Produção (08/12/2026):** aplicada como `20261209004401` (md5 conferido), desligada.

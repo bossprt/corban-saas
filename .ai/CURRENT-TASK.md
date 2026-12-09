@@ -140,7 +140,7 @@
 - 04/12: PR #237 no ar; data inicial da Smart trocada para 01/10/2026 (dono). Branch `feat/valor-search-shortcut`: botão "Buscar na Valor" na Esteira (30 dias), buscas no topo do Layout; aviso de vendedor por CPF só com um único aviso do cliente no banco, e na Valor também pelo código da operação do portal (migration `20261205040012_proposal_seller_links_strict_v2`, teste 14/14 local; aplicada em produção com md5 conferido, anon sem acesso). Pendente, busca automática a cada 2 horas.
 
 ## Baixa automática por comprovante de Pix (publicada desligada em 08/12/2026)
-- Plano: `docs/superpowers/plans/2026-12-03-baixa-automatica-comprovantes.md`; decisão: ADR-0078. Banco, telas, entrada da API, perguntas pelo Telegram e o programa do Gmail (`integrations/gmail-comprovantes/`) estão no código.
+- Plano: `docs/superpowers/plans/2026-12-03-baixa-automatica-comprovantes.md`; decisão: ADR-0078. Banco, telas, entrada da API, perguntas pelo Telegram e o programa do Gmail (`integrations/gmail-comprovantes/`) estão no código. Migration `20261209004401_fin_payment_proofs_v1` aplicada em produção.
 - Falta ligar, um passo por vez e cada um com o "pode" do dono: (1) robô novo no Telegram, só do Corban, com o token e `NEXT_PUBLIC_SITE_URL` na Vercel; (2) conta bancária, chat particular e perguntas ligadas em Cadastros › Recebedores do Pix; (3) chave "Comprovantes"; (4) instalar e autorizar o programa no Gmail; (5) ensaio de 1 semana ou 10 comprovantes.
 - Antes de "Valendo": amostra real de Pix **devolvido** e conferir no ensaio a leitura do e-mail pela API do Gmail. O quadro novo de "Recebedores do Pix" não foi visto em navegador.
 
