@@ -54,7 +54,14 @@ No Gmail: o filtro que põe os e-mails do C6 no marcador **Comprovantes** precis
 
 Deixe em **Ensaio** por pelo menos 1 semana ou 10 comprovantes e confira se o que o Telegram diz que faria está certo.
 
-**Ainda não passe para Valendo:** o programa não reconhece Pix **devolvido**, porque falta um exemplo desse e-mail.
+Depois disso, pode passar para **Valendo**. Não há exemplo de e-mail de Pix **devolvido** (o dono nunca recebeu
+uma devolução), mas o programa se protege assim:
+
+- só dá baixa quando o e-mail é de **Pix enviado**; e-mail que fala em devolvido, estornado, cancelado ou recebido nunca vira baixa;
+- se entrar Pix vindo de um recebedor cadastrado (pode ser devolução), o programa para e avisa (veja a tabela abaixo);
+- se o e-mail vier com remetente, assunto ou texto diferente, também para e avisa.
+
+Se mesmo assim uma conta ficar paga e o dinheiro tiver voltado, use **Desfazer baixa** nos três pontinhos (⋯) da conta.
 
 ## As perguntas no Telegram
 

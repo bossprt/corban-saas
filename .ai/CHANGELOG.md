@@ -13,6 +13,11 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ---
 
+## Baixa automática: Valendo sem amostra de Pix devolvido (09/12/2026)
+
+### Alterado
+- LEIA-ME do programa do Gmail: depois do Ensaio pode passar para Valendo sem exemplo de e-mail de Pix devolvido (decisão do dono); explica as proteções que já existem e o Desfazer baixa.
+
 ## Baixa automática: ligada em Ensaio e "Desfazer" do "É pessoal" (08/12/2026)
 
 ### Alterado

@@ -143,7 +143,7 @@
 - Plano: `docs/superpowers/plans/2026-12-03-baixa-automatica-comprovantes.md`; decisão: ADR-0078. Migration `20261209004401_fin_payment_proofs_v1` em produção.
 - Ligada em Ensaio: robô, chave "Comprovantes" e programa do Gmail (3x por dia) instalados; recebedores são aprendidos pelas respostas.
 - "Desfazer" do "É pessoal" publicado em 08/12 (migration `20261209042348_fin_proof_undo_personal_v1`); falta ver o botão no Telegram do dono.
-- Antes de "Valendo": 1 semana ou 10 comprovantes (a partir de 15/12) e amostra real de e-mail de Pix **devolvido**.
+- Antes de "Valendo": 1 semana ou 10 comprovantes (a partir de 15/12). 09/12: dono decidiu não esperar amostra de Pix **devolvido** (nunca recebeu devolução); o programa já ignora e-mail de devolvido/estornado e para com aviso em Pix de recebedor cadastrado. LEIA-ME atualizado.
 
 ## Validado com o dono
 - 06/10: contrato real do início ao fim; 2 contas bancárias no Financeiro; pagamento em lote de 9 vendedores (R$ 1.610,10) por QR Code PIX; contrato 131259 concluído.
