@@ -5,6 +5,7 @@ import { scopeToOrganization } from '@/lib/tenant'
 import { isScope, type Access, type Tier } from '@/lib/access'
 import { CONTRACT_LAYOUTS } from '@/lib/imports/contract-layout'
 import { writeContracts, type ImportResult } from '@/lib/imports/contract-import.server'
+import { runMessage } from '@/lib/valor-auto-text'
 
 // Busca automática no portal da Valor (owner, 05/12/2026). Every 3 hours the job (src/app/api/cron/valor/route.ts)
 // visits each company with the switch on and runs the same import as "Buscar na Valor", as the company's system account
@@ -53,6 +54,7 @@ const countsOf = (r: ImportResult & { waiting?: number }): Counts => ({
 })
 
 // Runs `fn` holding the company's lease (shared by the job and the manual import), or 'busy' when the other holds it.
+// The record keeps the outcome plus what the portal said besides the lines (runMessage).
 export async function withValorLease<T extends ImportResult & { waiting?: number; stopped?: boolean }>(
   org: string, origin: 'auto' | 'manual', fn: (alive: () => Promise<boolean>, lease: Lease) => Promise<T>,
 ): Promise<T | 'busy'> {
@@ -60,8 +62,9 @@ export async function withValorLease<T extends ImportResult & { waiting?: number
   if (!lease) return 'busy'
   try {
     const out = await fn(keeper(lease), lease)
-    const failed = !!out.error && !out.done
-    await finish(lease, failed ? 'failed' : 'done', countsOf(out), out.error ?? (out.stopped ? 'Parou no meio (outra busca assumiu).' : 'Concluída.'))
+    // A quiet week (the portal answered, no contract in the period) is not a failure.
+    const failed = !!out.error && !out.done && !out.quiet
+    await finish(lease, failed ? 'failed' : 'done', countsOf(out), runMessage(out, failed))
     return out
   } catch (e) {
     await finish(lease, 'failed', {}, 'Erro inesperado na busca.').catch(() => {})

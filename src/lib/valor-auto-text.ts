@@ -29,10 +29,26 @@ export function runCountsText(r: RunSummary): string {
   return parts.join(' · ')
 }
 
+// What the run record keeps (owner, 12/12/2026): the outcome plus what the portal said besides the lines (a partial
+// error, operations still without the bank number), so Configuração > Banco Valor shows it instead of only "Concluída.".
+export function runMessage(out: { error?: string; quiet?: boolean; stopped?: boolean; notices?: string[] }, failed: boolean): string {
+  const head = failed ? (out.error ?? 'Falhou.') : out.quiet ? 'Nada novo no portal.' : out.stopped ? 'Parou no meio (outra busca assumiu).' : 'Concluída.'
+  return [head, ...(out.notices ?? [])].join(' ').slice(0, 300)
+}
+
+// The job runs every 3 hours: a last run older than 6 hours means at least two runs did not happen (the job stopped, its
+// secret is wrong, or the search broke before it started), which leaves no run record of its own.
+export const STALE_HOURS = 6
+export function isStale(r: Pick<RunSummary, 'started_at'>, now = new Date()): boolean {
+  return now.getTime() - new Date(r.started_at).getTime() > STALE_HOURS * 3_600_000
+}
+
 // The short line on the Esteira: when it ran, only the counts that are not zero, and the next run. A run that did not
-// finish says "falhou" (never zeros that hide an error); the reason stays in Configuração > Banco Valor.
+// finish says "falhou" (never zeros that hide an error); the reason stays in Configuração > Banco Valor. A search that
+// stopped running says so instead of promising the next run.
 export function lastRunText(r: RunSummary, next: string, now = new Date()): string {
   const when = whenText(r.started_at, now)
+  if (isStale(r, now)) return `Busca na Valor parada: não roda desde ${when}. Avise o suporte.`
   if (r.status !== 'done') return `Busca na Valor: ${when} · falhou (veja em Configuração > Banco Valor) · próxima ${next}`
   const parts = [
     r.created_count ? plural(r.created_count, 'novo', 'novos') : '',

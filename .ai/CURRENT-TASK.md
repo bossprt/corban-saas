@@ -2052,3 +2052,11 @@ Estado antes do handoff:
 - Branch `fix/valor-botoes`, sem migration. Dono não achou onde trocar a senha da Valor da Smart (busca pausada desde 07/12 por senha recusada).
 - `AccessToggle` (cliente): botão "Trocar acesso" ao lado de "Testar"; primário e com o formulário aberto quando a busca está pausada ou o último teste falhou. Aviso vermelho no topo com link para o formulário.
 - Foto feita renderizando a página real com dados inventados (Docker não subiu); testes 352/352, tsc e eslint ok.
+
+## 12/12/2026 — Busca automática na Valor: avisos confiáveis
+
+- Auditoria só de leitura (dono pediu "análise real, sem errar"); item escolhido pelo dono: avisos da busca da Valor. Branch `fix/valor-busca-avisos`, sem migration.
+- Produção (leitura): Smart com 26 buscas "falhou" desde 09/12 que eram só semana sem contrato novo; M.S. com a busca **pausada desde 10/12 21:00 UTC** (portal recusou a senha 2 vezes) — o administrador da M.S. precisa salvar o acesso de novo em Configuração > Banco Valor.
+- Semana sem contrato (portal sem erro) grava "done" com "Nada novo no portal."; avisos do portal (erros parciais, operações sem número do banco) ficam na mensagem da busca e aparecem em Configuração > Banco Valor.
+- Ligada, não pausada e sem rodar há mais de 6 h: Esteira em vermelho "Busca na Valor parada: não roda desde …. Avise o suporte." e aviso em Configuração > Banco Valor.
+- Unitários 436/436 (novos: parada, mensagem da busca), tsc e eslint limpos. Sem foto: só texto numa linha que já existe.

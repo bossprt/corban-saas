@@ -13,6 +13,15 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ---
 
+## Busca automática na Valor: avisos confiáveis (12/12/2026)
+
+### Corrigido
+- Semana sem contrato novo no portal (portal respondeu sem erro) deixa de ser gravada como "falhou": a busca fica concluída e a Esteira mostra "nada novo". Na produção, 26 buscas da Smart desde 09/12 apareciam como falha sem ter falhado.
+- A busca grava também o que o portal avisou além dos contratos (erro parcial, operações ainda sem número do banco); aparece em Configuração > Banco Valor em vez de só "Concluída.".
+
+### Adicionado
+- Busca ligada, não pausada e sem rodar há mais de 6 horas: a Esteira mostra em vermelho "Busca na Valor parada: não roda desde …. Avise o suporte." e Configuração > Banco Valor também avisa (cobre o agendamento parado ou a busca quebrando antes de começar, que não deixam registro).
+
 ## Baixa automática: Valendo sem amostra de Pix devolvido (09/12/2026)
 
 ### Alterado
