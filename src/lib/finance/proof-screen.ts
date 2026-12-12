@@ -60,3 +60,13 @@ export function supplierChoices(counterparts: (string | null)[]): string[] {
 
 export const formatCnpj = (c: string | null) =>
   c && c.length === 14 ? `${c.slice(0, 2)}.${c.slice(2, 5)}.${c.slice(5, 8)}/${c.slice(8, 12)}-${c.slice(12)}` : '—'
+
+// The Gmail reader (Apps Script) calls the API at 9, 14 and 20 h every day, and each call marks its key as used. A key
+// silent for more than 24 hours means at least two runs did not reach Corban (script off, authorization revoked,
+// triggers deleted), which the reader itself cannot report. Returns since when it is silent, or null.
+export const READER_SILENT_HOURS = 24
+export function readerSilentSince(key: { last_used_at: string | null; created_at: string } | null | undefined, now = new Date()): string | null {
+  if (!key) return null
+  const at = key.last_used_at ?? key.created_at
+  return now.getTime() - new Date(at).getTime() > READER_SILENT_HOURS * 3_600_000 ? at : null
+}

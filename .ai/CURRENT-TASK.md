@@ -2060,3 +2060,12 @@ Estado antes do handoff:
 - Semana sem contrato (portal sem erro) grava "done" com "Nada novo no portal."; avisos do portal (erros parciais, operações sem número do banco) ficam na mensagem da busca e aparecem em Configuração > Banco Valor.
 - Ligada, não pausada e sem rodar há mais de 6 h: Esteira em vermelho "Busca na Valor parada: não roda desde …. Avise o suporte." e aviso em Configuração > Banco Valor.
 - Unitários 436/436 (novos: parada, mensagem da busca), tsc e eslint limpos. Sem foto: só texto numa linha que já existe.
+- PR #247 mergeado em 12/12 (08546d6).
+
+## 12/12/2026 — Baixa automática: aviso de leitor do Gmail parado
+
+- Item 2 da auditoria. Branch `feat/leitor-gmail-parado`, sem migration. Dono foi dormir e liberou adiantar; PR aberto, **não mergeado** (esperando o dono).
+- Recebedores do Pix e A conferir: aviso vermelho quando a chave de API do leitor (escopo `proofs.write`, não revogada) não é usada há mais de 24 h (`last_used_at`, ou `created_at` se nunca usada). Só o Administrador vê (RLS de `api_keys`).
+- Produção (leitura, 12/12 08:42 UTC): chave da Smart usada por último 11/12 23:44 UTC, então o aviso não aparece hoje.
+- Mesmo PR: `/.playwright-mcp/` no `.gitignore`.
+- Unitários 437/437, tsc e eslint limpos.
