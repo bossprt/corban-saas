@@ -52,3 +52,6 @@ next-env.d.ts
 
 # Supabase CLI local state
 /supabase/.temp/
+
+# Screenshots of the Playwright MCP (local only; may show real screens)
+/.playwright-mcp/

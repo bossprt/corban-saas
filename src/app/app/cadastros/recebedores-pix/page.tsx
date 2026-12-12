@@ -1,5 +1,7 @@
 import Link from 'next/link'
-import { NoticeFailed } from '@/components/NoticeFailed'
+import { NoticeFailed, ReaderSilent } from '@/components/NoticeFailed'
+import { proofReaderKey } from '@/lib/finance/proof-reader'
+import { readerSilentSince } from '@/lib/finance/proof-screen'
 import { Badge, Card, PageHeader } from '@/components/ui'
 import { SubmitButton } from '@/components/SubmitButton'
 import { can } from '@/lib/access'
@@ -26,12 +28,13 @@ export default async function PixPayeesPage({ searchParams }: { searchParams: Pr
   const editing = isUuid(sp.alterar ?? '') ? sp.alterar! : null
   const org = organization.id
 
-  const [{ data: rows }, { data: settings }, { data: banks }, { data: paid }] = await Promise.all([
+  const [{ data: rows }, { data: settings }, { data: banks }, { data: paid }, { data: readerKey }] = await Promise.all([
     supabase.from('fin_payee_links').select('id,payee_name,cnpj,counterpart,is_active').eq('organization_id', org).order('payee_name'),
     supabase.from('fin_proof_settings').select('mode,bank_account_id,telegram_chat_id,notice_failed_at,ask_from').eq('organization_id', org).maybeSingle(),
     supabase.from('fin_bank_accounts').select('id,label').eq('organization_id', org).eq('is_active', true).order('label'),
     supabase.from('fin_entries').select('counterpart').eq('organization_id', org).eq('direction', 'out').eq('source', 'manual')
       .not('counterpart', 'is', null).order('created_at', { ascending: false }).limit(1000),
+    proofReaderKey(supabase, org),
   ])
   const payees = (rows ?? []) as Payee[]
   const suppliers = supplierChoices((paid ?? []).map(e => e.counterpart as string | null))
@@ -57,6 +60,7 @@ export default async function PixPayeesPage({ searchParams }: { searchParams: Pr
         actions={<Link href="/app/financeiro/empresa/conferir" className="inline-flex h-10 items-center rounded-[10px] border border-line-strong bg-surface px-4 text-sm text-ink hover:bg-surface-muted">A conferir</Link>} />
 
       <NoticeFailed at={settings?.notice_failed_at} />
+      {settings && <ReaderSilent since={readerSilentSince(readerKey)} />}
 
       {admin && (
         <Card className="mb-4">

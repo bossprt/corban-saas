@@ -5,9 +5,10 @@ import { can } from '@/lib/access'
 import { requireAppContext } from '@/lib/appContext'
 import { brl, dayLabel } from '@/lib/finance/labels'
 import { PROOF_REASON_SCREEN } from '@/lib/finance/proof-notice'
-import { candidateBills, emailWhen, matchingLinks, proofActions, screenStatus, type PayeeLink } from '@/lib/finance/proof-screen'
+import { candidateBills, emailWhen, matchingLinks, proofActions, readerSilentSince, screenStatus, type PayeeLink } from '@/lib/finance/proof-screen'
 import { FinanceTabs } from '../FinanceTabs'
-import { NoticeFailed } from '@/components/NoticeFailed'
+import { NoticeFailed, ReaderSilent } from '@/components/NoticeFailed'
+import { proofReaderKey } from '@/lib/finance/proof-reader'
 import { approveProof, dismissProof } from './actions'
 
 type Proof = { id: string; payee_name: string; payee_key: string; cnpj: string | null; amount: string; paid_on: string; received_at: string; status: string; reason: string | null; entry_id: string | null; ask_step: string | null }
@@ -24,7 +25,7 @@ export default async function ProofReviewPage() {
   const edit = can(access, 'financeiro.edit')
   const org = organization.id
 
-  const [{ data: waiting }, { data: done }, { data: linkRows }, { data: payout }, { data: settings }] = await Promise.all([
+  const [{ data: waiting }, { data: done }, { data: linkRows }, { data: payout }, { data: settings }, { data: readerKey }] = await Promise.all([
     supabase.from('fin_payment_proofs').select('id,payee_name,payee_key,cnpj,amount,paid_on,received_at,status,reason,entry_id,ask_step')
       .eq('organization_id', org).in('status', ['doubt', 'no_entry', 'asking']).order('paid_on', { ascending: false }).order('received_at', { ascending: false }).limit(100),
     supabase.from('fin_payment_proofs').select('id,payee_name,amount,paid_on,entry_id')
@@ -32,6 +33,7 @@ export default async function ProofReviewPage() {
     supabase.from('fin_payee_links').select('is_active,payee_key,cnpj,counterpart,counterpart_key').eq('organization_id', org),
     supabase.from('fin_chart_accounts').select('id').eq('organization_id', org).eq('system_key', 'payout'),
     supabase.from('fin_proof_settings').select('mode,telegram_chat_id,notice_failed_at').eq('organization_id', org).maybeSingle(),
+    proofReaderKey(supabase, org),
   ])
   const pending = (waiting ?? []) as Proof[]
   const settled = (done ?? []) as Pick<Proof, 'id' | 'payee_name' | 'amount' | 'paid_on' | 'entry_id'>[]
@@ -82,6 +84,7 @@ export default async function ProofReviewPage() {
       {!settings ? <p className="mb-3 rounded-[10px] border border-line bg-surface px-4 py-3 text-sm text-ink-soft">A baixa automática ainda não foi configurada. O Administrador configura em <Link href="/app/cadastros/recebedores-pix" className="text-brand underline">Recebedores do Pix</Link>.</p>
         : settings.mode === 'rehearsal' ? <p className="mb-3 rounded-[10px] border border-[#FAC775] bg-[#FAEEDA] px-4 py-3 text-sm text-[#854F0B]">A baixa automática está em <b>ensaio</b>: o sistema não baixa nem lança nada sozinho. {settings.telegram_chat_id ? 'Os avisos chegam no Telegram.' : 'Falta o número do Telegram: por enquanto nenhum aviso chega.'}</p> : null}
       <NoticeFailed at={settings?.notice_failed_at} />
+      {settings && <ReaderSilent since={readerSilentSince(readerKey)} />}
 
       {!pending.length ? <Card className="p-5 text-sm text-muted">Nada a conferir.</Card> : (
         <div className="space-y-3">
