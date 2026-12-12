@@ -13,6 +13,11 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ---
 
+## Testes automáticos a cada PR (12/12/2026)
+
+### Adicionado
+- GitHub Actions (`.github/workflows/ci.yml`): a cada PR e na main roda checagem de tipos, lint de `src` e `tests` e os testes unitários. Sem banco e sem segredos; os contratos SQL de segurança (`tests/security`) continuam manuais (precisam de banco montado das migrations).
+
 ## Busca automática na Valor: avisos confiáveis (12/12/2026)
 
 ### Corrigido
