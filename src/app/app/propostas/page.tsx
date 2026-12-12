@@ -6,7 +6,7 @@ import { requireAppContext } from '@/lib/appContext'
 import { listBevicredCredentials } from '@/lib/bevicred.server'
 import { getValorPortalCredential } from '@/lib/valor-portal.server'
 import { getValorAutoStatus } from '@/lib/valor-auto.server'
-import { lastRunText, nextRunText } from '@/lib/valor-auto-text'
+import { isStale, lastRunText, nextRunText } from '@/lib/valor-auto-text'
 import { formatCpf } from '@/lib/cpf'
 import { brlText } from '@/lib/receipts/format'
 import { pipelineFilters } from '@/lib/contracts/listFilters'
@@ -91,6 +91,8 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
   const valorAuto = valor ? await getValorAutoStatus(organization.id).catch(() => null) : null
   const valorLast = valorAuto?.last ?? null
   const valorWaiting = valorLast?.status === 'done' ? valorLast.waiting_count : 0
+  // The search is on but stopped running (no run in 6 hours): shown in red instead of the usual line.
+  const valorStale = !!valorAuto?.enabled && !valorAuto.paused && !!valorLast && isStale(valorLast)
 
   const canCreate = can(access, 'propostas.create')
   // Bring contracts that already exist at the bank: portal searches first (Valor is used every day), then spreadsheet/PDF.
@@ -143,7 +145,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
         </div>
       )}
       {valorAuto?.enabled && (
-        <p className="mb-4 text-[13px] text-ink-soft">
+        <p role={valorStale ? 'alert' : undefined} className={valorStale ? 'mb-4 text-[13px] font-semibold text-diverged' : 'mb-4 text-[13px] text-ink-soft'}>
           {valorAuto.paused ? 'Busca automática na Valor pausada: o portal recusou a senha. O administrador precisa salvar o acesso de novo em Configuração > Banco Valor.'
             : valorLast ? lastRunText(valorLast, nextRunText())
             : `Busca automática na Valor ligada. Próxima por volta das ${nextRunText()}.`}

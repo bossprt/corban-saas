@@ -3,7 +3,7 @@ import { SubmitButton } from '@/components/SubmitButton'
 import { requireAppContext } from '@/lib/appContext'
 import { getValorPortalCredential, listValorLinks } from '@/lib/valor-portal.server'
 import { getValorAutoStatus } from '@/lib/valor-auto.server'
-import { runCountsText, whenText } from '@/lib/valor-auto-text'
+import { isStale, runCountsText, STALE_HOURS, whenText } from '@/lib/valor-auto-text'
 import { ValorCredentialForm } from './CredentialForm'
 import { ValorAccessToggle } from './AccessToggle'
 import { forgetValorLink, saveValorStartDay, setValorAuto, testValor } from './actions'
@@ -90,6 +90,11 @@ export default async function ValorPortalPage() {
               {last ? <>
                 <p><span className="font-semibold text-ink">Última busca:</span> {whenText(last.started_at)} · {last.origin === 'auto' ? 'automática' : 'feita por uma pessoa'}</p>
                 <p className="mt-1 text-xs text-ink-soft">{last.status === 'done' ? runCountsText(last) : last.message ?? 'Não terminou.'}</p>
+                {/* What the portal said besides the lines (partial errors, operations without the bank number). */}
+                {last.status === 'done' && last.message && last.message !== 'Concluída.' && <p className="mt-1 text-xs text-ink-soft">{last.message}</p>}
+                {auto.enabled && !auto.paused && isStale(last) && (
+                  <p role="alert" className="mt-1 text-xs font-semibold text-diverged">A busca automática não roda há mais de {STALE_HOURS} horas. Avise o suporte.</p>
+                )}
               </> : <p className="text-ink-soft">Nenhuma busca ainda.</p>}
             </div>
             {last && <Badge tone={last.status === 'done' ? 'received' : 'diverged'}>{last.status === 'done' ? 'Concluída' : last.status === 'abandoned' ? 'Interrompida' : 'Falhou'}</Badge>}

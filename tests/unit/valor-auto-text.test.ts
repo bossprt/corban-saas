@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { lastRunText, nextRunText, runCountsText, whenText } from '../../src/lib/valor-auto-text'
+import { isStale, lastRunText, nextRunText, runCountsText, runMessage, whenText } from '../../src/lib/valor-auto-text'
 
 test('valor auto: next run in São Paulo time (job at 00, 03, ... UTC)', () => {
   assert.equal(nextRunText(new Date('2026-12-05T18:10:00Z')), '18:00') // 15:10 SP -> 18:00
@@ -34,4 +34,22 @@ test('valor auto: short last run line, zeros hidden, never hides a failure', () 
   const failed = 'Busca na Valor: hoje, 00:00 · falhou (veja em Configuração > Banco Valor) · próxima 03:00'
   assert.equal(lastRunText({ ...r, status: 'failed', message: 'O portal da Valor recusou o e-mail ou a senha.' }, '03:00', now), failed)
   assert.equal(lastRunText({ ...r, status: 'abandoned' }, '03:00', now), failed)
+})
+
+test('valor auto: a search that stopped running says so (more than 6 hours without a run)', () => {
+  const r = { status: 'done', origin: 'auto', started_at: '2026-12-10T21:00:00Z', finished_at: null, created_count: 0, moved_count: 0, existed_count: 0, waiting_count: 0, failed_count: 0, message: null }
+  assert.equal(isStale(r, new Date('2026-12-11T02:59:00Z')), false) // 5h59: one run missed at most
+  assert.equal(isStale(r, new Date('2026-12-11T03:01:00Z')), true)
+  assert.equal(lastRunText(r, '03:00', new Date('2026-12-12T12:00:00Z')), 'Busca na Valor parada: não roda desde 10/12, 18:00. Avise o suporte.')
+  assert.equal(lastRunText({ ...r, status: 'failed' }, '03:00', new Date('2026-12-12T12:00:00Z')), 'Busca na Valor parada: não roda desde 10/12, 18:00. Avise o suporte.')
+})
+
+test('valor auto: run record message keeps what the portal said; a quiet week is not a failure', () => {
+  assert.equal(runMessage({}, false), 'Concluída.')
+  assert.equal(runMessage({ quiet: true, error: 'O portal da Valor não trouxe contratos com número do banco nos últimos 7 dias.', notices: ['2 operação(ões) ainda sem o número do banco (código externo): entram numa próxima busca, quando o portal sincronizar.'] }, false),
+    'Nada novo no portal. 2 operação(ões) ainda sem o número do banco (código externo): entram numa próxima busca, quando o portal sincronizar.')
+  assert.equal(runMessage({ notices: ['Foram lidas só as 500 mais recentes.'] }, false), 'Concluída. Foram lidas só as 500 mais recentes.')
+  assert.equal(runMessage({ error: 'O portal da Valor recusou o e-mail ou a senha.' }, true), 'O portal da Valor recusou o e-mail ou a senha.')
+  assert.equal(runMessage({ stopped: true }, false), 'Parou no meio (outra busca assumiu).')
+  assert.equal(runMessage({ notices: ['x'.repeat(400)] }, false).length, 300)
 })
