@@ -2060,3 +2060,9 @@ Estado antes do handoff:
 - Semana sem contrato (portal sem erro) grava "done" com "Nada novo no portal."; avisos do portal (erros parciais, operações sem número do banco) ficam na mensagem da busca e aparecem em Configuração > Banco Valor.
 - Ligada, não pausada e sem rodar há mais de 6 h: Esteira em vermelho "Busca na Valor parada: não roda desde …. Avise o suporte." e aviso em Configuração > Banco Valor.
 - Unitários 436/436 (novos: parada, mensagem da busca), tsc e eslint limpos. Sem foto: só texto numa linha que já existe.
+
+## 12/12/2026 — Testes automáticos a cada PR
+
+- Item da auditoria (não havia CI: `.github` não existia). Branch `ci/testes-automaticos`: `.github/workflows/ci.yml` com tsc, eslint (`src`, `tests`) e unitários em cada PR e na main. PR aberto, **não mergeado** (esperando o dono).
+- Fica de fora: contratos SQL de `tests/security` (precisam de Postgres com as migrations; o banco local tem a branch do simulador). Próximo passo possível: subir Supabase no Actions e rodar os contratos.
+- Custo: repositório público = Actions grátis; se ficar privado, cota grátis de 2.000 min/mês (cada execução leva poucos minutos).
