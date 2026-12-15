@@ -24,6 +24,11 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ### Segurança
 - Pasta `.playwright-mcp/` (fotos de telas locais) no `.gitignore`, para não ir ao repositório público.
+## Criar acesso voltou a funcionar (15/12/2026)
+
+### Corrigido
+- Desde 06/12 nenhum acesso novo (vendedor no portal ou equipe) era criado: o login nascia mas não entrava na empresa ("o serviço de login recusou"). A proteção da conta do sistema (busca automática da Valor) chamava checagens que o servidor não podia usar. Migration `20261215143041_service_role_system_account_checks_v1` dá ao servidor permissão só para essas duas checagens.
+
 ## Botão "Gerar senha" (15/12/2026)
 
 ### Adicionado

@@ -2081,3 +2081,10 @@ Estado antes do handoff:
 - Dono tentou 3 ou 4 vezes criar acesso de vendedor externo e o login recusou a senha (Supabase Auth de produção: 12+ caracteres, maiúscula, minúscula, número, símbolo, sem senha vazada). Dono não quis mexer no Supabase agora (baixar para 8 fica opcional, depois).
 - Branch `feat/gerar-senha`, sem migration: `generatePassword` em `src/lib/team.ts` (palavra + símbolo + 4 dígitos + palavra, aleatório do navegador) e botão "Gerar senha" + "Copiar" no `PasswordPair` (acesso do vendedor, Equipe, nova empresa). Imagem aprovada pelo dono.
 - Unitários 437/437 (novo: 2.000 senhas geradas sempre cumprem as regras), tsc e eslint limpos. Sem foto da tela real (Docker local do Corban fora do ar).
+
+## 15/12/2026 — Criar acesso voltou a funcionar
+
+- Dono não conseguia criar acesso de vendedor externo nem com senha gerada. Causa: `guard_membership_write` (trigger, roda como quem chama) ganhou em 06/12 (`20261206013457_valor_auto_search_v1`) checagens `private.is_system_account` / `is_system_role`; o servidor chama `accept_organization_invitations` com service_role, sem USAGE em `private` → "permission denied for schema private". Login criado, sem membership. Último convite aceito antes: 17/11.
+- Teste em produção numa transação desfeita: sem a permissão, erro reproduzido; com ela, o convite pendente seria aceito (1). Nada gravado (convite continuou pendente).
+- Dono aprovou ("pode fazer"): migration aplicada em produção como `20261215143041` (só `grant usage on schema private` e `execute` nas duas funções para service_role; anon continua sem acesso). Branch `fix/acesso-vinculo-empresa`.
+- O login que ficou pela metade é aproveitado: dono tenta de novo com "Gerar senha".
