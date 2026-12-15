@@ -13,6 +13,11 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ---
 
+## Melhor comissão (15/12/2026)
+
+### Adicionado
+- Vendas › Melhor comissão (supervisor, gerente e administrador), inspirada na tela da 2tech: escolhe data de referência, convênio ou banco, tipo, tabela, prazo, valor, formalização e grupo de vendedor; lista cada linha de tabela em vigor na data com o que o grupo recebe (à vista e total, R$ fixo à parte), o que a empresa recebe e a margem, a melhor primeiro (total ou à vista). Exporta para Excel. O valor do grupo usa a mesma regra do repasse (`groupPayout`). Somas em decimal exato. Visão do vendedor (só o percentual do grupo dele) fica para depois: precisa de função no banco, porque o vendedor não lê os valores por grupo.
+
 ## Testes automáticos a cada PR (12/12/2026)
 
 ### Adicionado
