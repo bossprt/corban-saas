@@ -13,6 +13,13 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ---
 
+## Baixa automática: aviso de leitor do Gmail parado (12/12/2026)
+
+### Adicionado
+- Recebedores do Pix e A conferir: aviso em vermelho quando o programa do Gmail que lê os comprovantes não fala com o Corban há mais de 24 horas (ele chama a API às 9, 14 e 20 h; script desligado, autorização revogada ou gatilhos apagados não avisavam ninguém). Só o Administrador vê (é quem vê as chaves de API).
+
+### Segurança
+- Pasta `.playwright-mcp/` (fotos de telas locais) no `.gitignore`, para não ir ao repositório público.
 ## Botão "Gerar senha" (15/12/2026)
 
 ### Adicionado

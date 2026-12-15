@@ -9,3 +9,13 @@ export function NoticeFailed({ at }: { at: string | null | undefined }) {
     </p>
   )
 }
+
+// Pix receipts: the Gmail reader stopped talking to Corban (seen only by the Administrador, who can see the API keys).
+export function ReaderSilent({ since }: { since: string | null }) {
+  if (!since) return null
+  return (
+    <p role="alert" className="mb-3 rounded-[10px] border border-[#F7C1C1] bg-[#FCEBEB] px-4 py-3 text-sm text-[#991B1B]">
+      O programa do Gmail que lê os comprovantes <b>não fala com o Corban</b> desde {emailWhen(since)}. Abra o programa no Google (Apps Script) e confira se ele está ligado e autorizado; até lá, nenhum comprovante chega.
+    </p>
+  )
+}

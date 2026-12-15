@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { autoSettleLine, candidateBills, formatCnpj, matchingLinks, normName, proofActions, screenStatus, supplierChoices } from '../../src/lib/finance/proof-screen'
+import { autoSettleLine, candidateBills, formatCnpj, matchingLinks, normName, proofActions, readerSilentSince, screenStatus, supplierChoices } from '../../src/lib/finance/proof-screen'
 
 // Every name and value here is invented (public repository).
 test('supplier names compare like the database does (private.fin_norm_name)', () => {
@@ -78,4 +78,13 @@ test('a receipt being asked about stands for what it would otherwise be', () => 
   assert.equal(screenStatus({ status: 'asking', reason: 'amount_mismatch' }), 'doubt')
   assert.equal(screenStatus({ status: 'doubt', reason: 'multiple' }), 'doubt')
   assert.equal(screenStatus({ status: 'no_entry', reason: null }), 'no_entry')
+})
+
+test('proof reader: silent for more than 24 hours is shown, with since when', () => {
+  const now = new Date('2026-12-12T12:00:00Z')
+  assert.equal(readerSilentSince(null, now), null)
+  assert.equal(readerSilentSince({ last_used_at: '2026-12-11T23:00:00Z', created_at: '2026-12-01T00:00:00Z' }, now), null) // 13 h: night gap
+  assert.equal(readerSilentSince({ last_used_at: '2026-12-11T11:59:00Z', created_at: '2026-12-01T00:00:00Z' }, now), '2026-12-11T11:59:00Z')
+  assert.equal(readerSilentSince({ last_used_at: null, created_at: '2026-12-12T08:00:00Z' }, now), null) // key just created
+  assert.equal(readerSilentSince({ last_used_at: null, created_at: '2026-12-10T08:00:00Z' }, now), '2026-12-10T08:00:00Z') // never used
 })
