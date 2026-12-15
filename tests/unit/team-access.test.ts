@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { atLeast, canManageMemberRole, canManageTeam, canViewCommission, rolesAssignableBy } from '../../src/lib/rbac'
-import { classifyTeamError, isTeamErrorCode, passwordRefusal, PASSWORD_MAX, PASSWORD_MIN, isUuid, normalizeEmail, TEAM_ERROR_MESSAGES } from '../../src/lib/team'
+import { classifyTeamError, generatePassword, isTeamErrorCode, passwordRefusal, PASSWORD_MAX, PASSWORD_MIN, isUuid, normalizeEmail, TEAM_ERROR_MESSAGES } from '../../src/lib/team'
 
 const ROOT = process.cwd()
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8')
@@ -150,4 +150,15 @@ test('passwords typed in the app: 12 to 72 characters (the minimum production Au
     assert.match(s, /PASSWORD_MIN/, f)
     assert.doesNotMatch(s, /minLength=\{10\}|length<10|MIN_LENGTH = 10/, f)
   }
+})
+
+test('gerar senha: always 12+ characters with lowercase, uppercase, digit and symbol', () => {
+  const rules = (p: string) => p.length >= PASSWORD_MIN && p.length <= PASSWORD_MAX && /[a-z]/.test(p) && /[A-Z]/.test(p) && /\d/.test(p) && /[^A-Za-z0-9]/.test(p)
+  for (let i = 0; i < 2000; i++) { const p = generatePassword(); assert.ok(rules(p), p) }
+  // Edges of the random source: the smallest and the largest value still give a valid password.
+  assert.ok(rules(generatePassword(() => 0)), generatePassword(() => 0))
+  assert.ok(rules(generatePassword(() => 0.999999)), generatePassword(() => 0.999999))
+  assert.equal(generatePassword(() => 0), 'Acre#1000casa')
+  const seen = new Set(Array.from({ length: 200 }, () => generatePassword()))
+  assert.ok(seen.size > 190, 'passwords repeat too often')
 })
