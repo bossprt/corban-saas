@@ -2060,3 +2060,9 @@ Estado antes do handoff:
 - Semana sem contrato (portal sem erro) grava "done" com "Nada novo no portal."; avisos do portal (erros parciais, operações sem número do banco) ficam na mensagem da busca e aparecem em Configuração > Banco Valor.
 - Ligada, não pausada e sem rodar há mais de 6 h: Esteira em vermelho "Busca na Valor parada: não roda desde …. Avise o suporte." e aviso em Configuração > Banco Valor.
 - Unitários 436/436 (novos: parada, mensagem da busca), tsc e eslint limpos. Sem foto: só texto numa linha que já existe.
+
+## 15/12/2026 — Botão "Gerar senha"
+
+- Dono tentou 3 ou 4 vezes criar acesso de vendedor externo e o login recusou a senha (Supabase Auth de produção: 12+ caracteres, maiúscula, minúscula, número, símbolo, sem senha vazada). Dono não quis mexer no Supabase agora (baixar para 8 fica opcional, depois).
+- Branch `feat/gerar-senha`, sem migration: `generatePassword` em `src/lib/team.ts` (palavra + símbolo + 4 dígitos + palavra, aleatório do navegador) e botão "Gerar senha" + "Copiar" no `PasswordPair` (acesso do vendedor, Equipe, nova empresa). Imagem aprovada pelo dono.
+- Unitários 437/437 (novo: 2.000 senhas geradas sempre cumprem as regras), tsc e eslint limpos. Sem foto da tela real (Docker local do Corban fora do ar).

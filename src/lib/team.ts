@@ -103,3 +103,21 @@ export function passwordRefusal(err:unknown):PasswordRefusal|null{
 // Minimum typed in the app: 12, the minimum production Supabase Auth enforces (06/10/2026; the owner had chosen 8 on
 // 29/09/2026, but Auth refused shorter ones). Auth also refuses known passwords; a refusal says why.
 export const PASSWORD_MIN=12, PASSWORD_MAX=72
+
+// "Gerar senha" (owner, 15/12/2026): a password easy to read out loud that always meets production Auth's rules (12+
+// characters with lowercase, uppercase, digit and symbol), so nobody has to guess them. Word + symbol + 4 digits + word,
+// e.g. "Acre#4821casa"; with "trocar no primeiro acesso" the person replaces it. `random` returns [0, 1).
+const PW_FIRST=['Acre','Rio','Sol','Mar','Norte','Vale','Ponte','Praia','Serra','Lago','Campo','Porto','Ilha','Monte','Floresta','Estrela','Lua','Vento','Cedro','Ipe']
+const PW_LAST=['casa','pedra','folha','barco','nuvem','areia','trilha','manga','caju','janela','rede','livro','prata','ouro','farol','ponte','vila','festa','sino','canoa']
+const PW_SYMBOLS='#@!$%&*'
+export function generatePassword(random:()=>number=secureRandom):string{
+ const pick=<T,>(xs:readonly T[]|string)=>xs[Math.floor(random()*xs.length)%xs.length] as T
+ let pw=`${pick(PW_FIRST)}${pick(PW_SYMBOLS)}${String(1000+Math.floor(random()*9000)%9000)}${pick(PW_LAST)}`
+ while(pw.length<PASSWORD_MIN)pw+=pick(PW_LAST)
+ return pw
+}
+function secureRandom():number{
+ const a=new Uint32Array(1)
+ globalThis.crypto.getRandomValues(a)
+ return a[0]/2**32
+}
