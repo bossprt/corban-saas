@@ -13,6 +13,14 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ---
 
+## Busca de contratos (15/12/2026)
+
+### Adicionado
+- Contratos: filtros em abas (Filtros, Comissão e repasse, Lista de ADE/CPF). Novos filtros: tipo de data (cadastro, pago ao cliente, físico recebido), tipo de contrato e tabela (parte do nome).
+- Busca por lista: até 100 ADE e 100 CPF, um por linha; mostra os contratos de qualquer item da lista, inclusive cancelados e recusados, e avisa ADE e CPF não encontrados. Os CPFs vão por POST e viram id do cliente, nunca aparecem no endereço.
+- Botão Excel com todos os contratos do filtro (até 5000), não só a página; valores da empresa só para o financeiro, "Repasse alterado" só para o Administrador.
+- Migration `20261215235527_contract_list_search_v1` (aplicada em produção 15/12/2026): só acrescenta chaves a `contract_list`; os filtros antigos não mudaram.
+
 ## Melhor comissão (15/12/2026)
 
 ### Adicionado

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { activeCount, contractFilters, listSearch, pipelineFilters } from '../../src/lib/contracts/listFilters'
+import { activeCount, adeList, contractFilters, idList, listSearch, pipelineFilters, rpcFilters } from '../../src/lib/contracts/listFilters'
 import { closesContract, needsReason, validReason } from '../../src/lib/pipeline/stageReason'
 
 const from = (o: Record<string, string>) => (k: string) => o[k] ?? ''
@@ -48,4 +48,23 @@ test('stage reason: Pendência, Recusada and Cancelada need a reason; only the l
   assert.ok(!needsReason('paid') && !needsReason('submitted') && !needsReason(null))
   assert.ok(closesContract('rejected') && closesContract('cancelled') && !closesContract('pending_external'))
   assert.ok(validReason('  doc ') && !validReason('  ok ') && !validReason('x'.repeat(501)))
+})
+
+test('busca de contratos: date kind, contract type, table and the pasted lists', () => {
+  const f = contractFilters(from({ data: 'pago', tipo: ID, tabela: '  FGTS   1+ ', ades: '123,ABC-9,<x>,123', clientes: `${ID},bad,${ID.toUpperCase()}` }), '')
+  assert.equal(f.data, 'pago')
+  assert.equal(f.tipo, ID)
+  assert.equal(f.tabela, 'FGTS 1+')
+  assert.equal(f.ades, '123,ABC-9')
+  assert.equal(f.clientes, ID)
+  assert.equal(contractFilters(from({ data: 'hack', tipo: 'x' }), '').data, '')
+  assert.deepEqual(rpcFilters(f, { excel: '1' }).ades, ['123', 'ABC-9'])
+  assert.deepEqual(rpcFilters(f).clientes, [ID])
+  assert.equal((rpcFilters(f, { excel: '1' }) as Record<string, unknown>).excel, '1')
+})
+
+test('pasted ADE list: one per line or separated by commas, no repeats, at most 100', () => {
+  assert.deepEqual(adeList(' 111\n222 ;333,\n\n111 '), ['111', '222', '333'])
+  assert.equal(adeList(Array.from({ length: 150 }, (_, i) => `A${i}`).join('\n')).length, 100)
+  assert.deepEqual(idList(''), [])
 })
