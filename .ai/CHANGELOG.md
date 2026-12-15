@@ -17,6 +17,17 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ### Adicionado
 - GitHub Actions (`.github/workflows/ci.yml`): a cada PR e na main roda checagem de tipos, lint de `src` e `tests` e os testes unitários. Sem banco e sem segredos; os contratos SQL de segurança (`tests/security`) continuam manuais (precisam de banco montado das migrations).
+## Baixa automática: aviso de leitor do Gmail parado (12/12/2026)
+
+### Adicionado
+- Recebedores do Pix e A conferir: aviso em vermelho quando o programa do Gmail que lê os comprovantes não fala com o Corban há mais de 24 horas (ele chama a API às 9, 14 e 20 h; script desligado, autorização revogada ou gatilhos apagados não avisavam ninguém). Só o Administrador vê (é quem vê as chaves de API).
+
+### Segurança
+- Pasta `.playwright-mcp/` (fotos de telas locais) no `.gitignore`, para não ir ao repositório público.
+## Botão "Gerar senha" (15/12/2026)
+
+### Adicionado
+- Onde se cria senha para outra pessoa (acesso do vendedor ao portal, Equipe, nova empresa): botão "Gerar senha" preenche os dois campos com uma senha fácil de ditar (ex.: `Acre#4821casa`) que sempre passa nas regras do login (12+ caracteres, maiúscula, minúscula, número e símbolo), mostra a senha e tem "Copiar". Dono não conseguia criar acesso de vendedor externo: o login recusava as senhas digitadas.
 
 ## Busca automática na Valor: avisos confiáveis (12/12/2026)
 
