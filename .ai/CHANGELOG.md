@@ -20,6 +20,10 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ### Segurança
 - Pasta `.playwright-mcp/` (fotos de telas locais) no `.gitignore`, para não ir ao repositório público.
+## Botão "Gerar senha" (15/12/2026)
+
+### Adicionado
+- Onde se cria senha para outra pessoa (acesso do vendedor ao portal, Equipe, nova empresa): botão "Gerar senha" preenche os dois campos com uma senha fácil de ditar (ex.: `Acre#4821casa`) que sempre passa nas regras do login (12+ caracteres, maiúscula, minúscula, número e símbolo), mostra a senha e tem "Copiar". Dono não conseguia criar acesso de vendedor externo: o login recusava as senhas digitadas.
 
 ## Busca automática na Valor: avisos confiáveis (12/12/2026)
 
