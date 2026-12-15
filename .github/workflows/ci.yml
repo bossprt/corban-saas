@@ -1,0 +1,33 @@
+# Runs on every pull request and on main: types, lint of the app code and the unit tests (no database, no secrets).
+# The SQL security contracts (tests/security) need a database built from the migrations and still run by hand.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Types
+        run: npx tsc --noEmit -p .
+      - name: Lint (app code and tests)
+        run: npx eslint src tests
+      - name: Unit tests
+        run: npm run test:unit
