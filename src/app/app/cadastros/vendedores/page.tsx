@@ -13,6 +13,7 @@ function refusedSince() { return new Date(Date.now() - 30 * 86_400_000).toISOStr
 const when = (d: string) => new Date(d).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })
 import { searchTerm } from '@/lib/search'
 import { rejectSignup, searchSellers } from './actions'
+import { LiveSearch } from './LiveSearch'
 
 const PAGE = 50
 
@@ -91,16 +92,16 @@ export default async function SellersPage({ searchParams }: { searchParams: Prom
       )}
       <Card>
         <CardHeader title={<span className="flex items-center gap-2">Vendedores <Badge tone="neutral">{total}</Badge></span>} />
-        <form action={searchSellers} role="search" className="flex flex-wrap items-end gap-2 px-5 pt-3">
+        <LiveSearch action={searchSellers} className="flex flex-wrap items-end gap-2 px-5 pt-3">
           <label className="min-w-[220px] flex-1 text-[13px] font-medium text-ink-soft">Buscar
-            <input name="q" defaultValue={q ?? ''} maxLength={80} placeholder="Nome, código ou CPF/CNPJ" className="field mt-1.5" />
+            <input name="q" defaultValue={q ?? ''} autoComplete="off" maxLength={80} placeholder="Nome, código ou CPF/CNPJ" className="field mt-1.5" />
           </label>
           <label className="text-[13px] font-medium text-ink-soft">Situação
             <select name="situacao" defaultValue={status} className="field mt-1.5"><option value="">Todos</option><option value="ativos">Ativos</option><option value="inativos">Inativos</option></select>
           </label>
           <button className="inline-flex h-10 items-center gap-1.5 rounded-[10px] bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-strong"><Search size={15} aria-hidden />Buscar</button>
           {(q || status) && <Link href="/app/cadastros/vendedores" className="h-10 px-2 text-sm leading-10 text-brand hover:underline">Limpar</Link>}
-        </form>
+        </LiveSearch>
         <ul className="mt-3">
           {!(sellers.data ?? []).length && <li className="border-t border-line px-5 py-4 text-sm text-muted">{q || status ? 'Nenhum vendedor encontrado.' : 'Nenhum vendedor cadastrado.'}</li>}
           {(sellers.data ?? []).map(s => {

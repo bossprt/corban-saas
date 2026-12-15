@@ -87,7 +87,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     key, href, label, sections, ...(key === firstSetup ? { divider: true } : {}),
     ...(key === 'comercial' ? { children: REGISTRATIONS.filter(r => (!r.teamOnly || canManageTeam(membership.role)) && (!r.financeOnly || can(access, 'financeiro.view'))).map(r => ({ href: r.href, label: r.label })) } : {}),
     ...(key === 'financeiro' ? { children: FINANCE_PAGES } : {}),
-    ...(key === 'vendas' ? { children: SALES_PAGES } : {}),
+    ...(key === 'vendas' ? { children: atLeast(membership.role, 'supervisor') ? [...SALES_PAGES, { href: '/app/melhor-comissao', label: 'Melhor comissão' }] : SALES_PAGES } : {}),
     ...(key === 'hoje' ? { children: hoje.length ? hoje : undefined } : {}),
   }))
   // AI assistant (ADR-0074): the button shows only for a user the company admin enabled; any failure hides it.

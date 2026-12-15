@@ -2088,3 +2088,9 @@ Estado antes do handoff:
 - Teste em produção numa transação desfeita: sem a permissão, erro reproduzido; com ela, o convite pendente seria aceito (1). Nada gravado (convite continuou pendente).
 - Dono aprovou ("pode fazer"): migration aplicada em produção como `20261215143041` (só `grant usage on schema private` e `execute` nas duas funções para service_role; anon continua sem acesso). Branch `fix/acesso-vinculo-empresa`.
 - O login que ficou pela metade é aproveitado: dono tenta de novo com "Gerar senha".
+
+## 15/12/2026 — Melhor comissão (1ª das 3 telas da 2tech)
+
+- Dono comparou telas da 2tech (busca de contratos, Melhor Comissão, Usuários no banco; central de ajuda em https://2tech.gitbook.io/central-de-ajuda) e aprovou a ordem: 1 Melhor comissão, 3 Busca de contratos (Excel, vários ADE/CPF, tipo de data, tipo de contrato, tabela), 2 Usuários nos bancos (migration). Físico/pendências e remessa bancária ficaram para depois.
+- Branch `feat/melhor-comissao`, sem migration: `src/lib/commission/bestCommission.ts`, `/app/melhor-comissao` (menu Vendas, supervisor+), `/api/melhor-comissao` (Excel). Vigência em vigor na data (published/superseded), valor do grupo por `groupPayout` (igual ao repasse).
+- Pendente: visão do vendedor no portal (RPC security definer que devolve só o % do grupo do próprio vendedor; precisa de Human Gate).
