@@ -2094,3 +2094,9 @@ Estado antes do handoff:
 - Dono comparou telas da 2tech (busca de contratos, Melhor Comissão, Usuários no banco; central de ajuda em https://2tech.gitbook.io/central-de-ajuda) e aprovou a ordem: 1 Melhor comissão, 3 Busca de contratos (Excel, vários ADE/CPF, tipo de data, tipo de contrato, tabela), 2 Usuários nos bancos (migration). Físico/pendências e remessa bancária ficaram para depois.
 - Branch `feat/melhor-comissao`, sem migration: `src/lib/commission/bestCommission.ts`, `/app/melhor-comissao` (menu Vendas, supervisor+), `/api/melhor-comissao` (Excel). Vigência em vigor na data (published/superseded), valor do grupo por `groupPayout` (igual ao repasse).
 - Pendente: visão do vendedor no portal (RPC security definer que devolve só o % do grupo do próprio vendedor; precisa de Human Gate).
+
+## 15/12/2026 — Busca de contratos (2ª das 3 telas da 2tech)
+
+- Branch `feat/busca-contratos`. Migration `20261215235527_contract_list_search_v1` aplicada em produção com ok do dono (CREATE OR REPLACE, só acréscimo; produção = local, md5 00d2409d…).
+- Contratos: abas de filtros, tipo de data, tipo de contrato, tabela, lista de ADE/CPF (`searchContractList`, CPF por POST), Excel em `/api/contratos/excel`.
+- Próximo: Usuários nos bancos (migration, precisa de Human Gate).

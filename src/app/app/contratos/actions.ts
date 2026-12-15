@@ -1,9 +1,12 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
 import { can } from '@/lib/access'
 import { requireAppContext } from '@/lib/appContext'
 import { isUuid } from '@/lib/team'
+import { isValidCpf } from '@/lib/cpf'
+import { LIST_MAX, adeList } from '@/lib/contracts/listFilters'
 
 export type RecalcResult = { error?: string; ok: number; failed: { id: string; label: string; reason: string }[] }
 
@@ -44,4 +47,31 @@ export async function recalcContracts(formData: FormData): Promise<RecalcResult>
   }
   revalidatePath('/app/contratos')
   return result
+}
+
+// Busca por lista (15/12/2026): ADEs and CPFs pasted one per line. A CPF never goes in the address, so the CPFs are
+// looked up here (RLS: only clients this user sees) and the list opens by client id; the address carries only how many
+// CPFs were not found. An entry of the ADE box that is a valid CPF is treated as a CPF for the same reason.
+export async function searchContractList(formData: FormData) {
+  const { supabase } = await requireAppContext()
+  const cpfs: string[] = []
+  const addCpf = (v: string) => { if (isValidCpf(v) && !cpfs.includes(v) && cpfs.length < LIST_MAX) cpfs.push(v) }
+  for (const part of String(formData.get('cpfs') ?? '').split(/[\n,;]+/)) addCpf(part.replace(/\D/g, ''))
+  const ades = adeList(String(formData.get('ades') ?? '')).filter(v => { if (isValidCpf(v)) { addCpf(v); return false } return true })
+  let ids: string[] = []
+  let missing = 0
+  if (cpfs.length) {
+    const { data } = await supabase.from('clients').select('id,cpf').in('cpf', cpfs).is('deleted_at', null)
+    ids = [...new Set((data ?? []).map(c => c.id as string))]
+    const found = new Set((data ?? []).map(c => c.cpf as string))
+    missing = cpfs.filter(c => !found.has(c)).length
+  }
+  const q = new URLSearchParams()
+  if (ades.length) q.set('ades', ades.join(','))
+  if (ids.length) q.set('clientes', ids.join(','))
+  if (missing) q.set('cpf_nf', String(missing))
+  if (cpfs.length && !ids.length) q.set('clientes', '00000000-0000-0000-0000-000000000000')
+  const n = String(formData.get('n') ?? '')
+  if (/^\d{1,3}$/.test(n)) q.set('n', n)
+  redirect(`/app/contratos?${q.toString()}`)
 }

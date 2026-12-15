@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { ChevronRight, FilePlus2, Link2, Search, X } from 'lucide-react'
+import { ChevronRight, FilePlus2, FileSpreadsheet, Link2, Search, X } from 'lucide-react'
 import { Badge, Card, CardHeader, PageHeader, type Tone } from '@/components/ui'
 import { can } from '@/lib/access'
 import { atLeast } from '@/lib/rbac'
@@ -9,11 +9,12 @@ import { PAGE_SIZES, pageSize, termText } from '@/lib/commission/tableValues'
 import { brlText } from '@/lib/receipts/format'
 import { formatCpf } from '@/lib/cpf'
 import { situationFilter, situationLabel, situationOptions, type Situation } from '@/lib/contractStatus'
-import { activeCount, contractFilters } from '@/lib/contracts/listFilters'
+import { DATE_KINDS, LIST_MAX, activeCount, adeList, contractFilters, idList, rpcFilters } from '@/lib/contracts/listFilters'
 import { isUuid } from '@/lib/team'
 import { CpfSearchForm } from '@/components/CpfSearchForm'
 import { MobileFilters } from '@/components/MobileFilters'
-import { recalcContracts } from './actions'
+import { recalcContracts, searchContractList } from './actions'
+import { FilterTabs } from './FilterTabs'
 import { bulkSeller } from './quick-actions'
 import { QUICK_ACTIONS, QuickModal, type QuickAction } from './QuickModal'
 import { RowMenu, type RowMenuItem } from './RowMenu'
@@ -30,11 +31,11 @@ const dec = (v: string | null | undefined) => (v ? fromDecimalString(v) : ZERO)
 const money = (v: Rational | undefined) => brlText(toDecimalString(v ?? ZERO, 2))
 const CLOSED_STATUSES = ['cancelled', 'rejected']
 
-// One row of contract_list (migration 20261107044229): filtered, paged and summed in the database through the caller's
+// One row of contract_list (migration 20261215235527): filtered, paged and summed in the database through the caller's
 // RLS. Money comes as text (numeric::text) and is only parsed with the exact decimal helpers.
 type Row = {
   id: string; external_proposal_id: string | null; status: string; requested_amount: string | null; released_amount: string | null; term: number | null
-  full_name: string | null; cpf: string | null; customer_id: string | null; seller_id: string | null; created_at: string; paid_to_client_on: string | null
+  full_name: string | null; cpf: string | null; customer_id: string | null; seller_id: string | null; contract_type_id: string | null; created_at: string; paid_to_client_on: string | null
   formalization: string | null; physical_received_at: string | null; physical_bank_at: string | null
   case_id: string | null; current_stage_id: string | null; canonical_state: string | null; pendency_reason: string | null; situation: Situation | null
   bank_id: string | null; agreement_id: string | null; table_name: string | null; commission_group_id: string | null
@@ -42,7 +43,7 @@ type Row = {
   has_po: boolean; rule_amount: string | null; payable: string | null; overridden: boolean; waiting: string | null; paid_on: string | null; grat_pending: boolean
   stale: boolean; repasse: string
 }
-type ListResult = { total: number; page: number; hidden_closed: number; any: boolean; sums: Record<'requested' | 'released' | 'received' | 'payable' | 'gain' | 'margin', string>; rows: Row[] }
+type ListResult = { total: number; page: number; hidden_closed: number; ades_missing?: string[]; any: boolean; sums: Record<'requested' | 'released' | 'received' | 'payable' | 'gain' | 'margin', string>; rows: Row[] }
 
 // Contratos (part C1, ADR-0037): search every contract with the commission of each one. Finance sees what the company
 // receives, what the seller gets and the margin; everyone else sees the contracts their scope allows (RLS), without
@@ -67,13 +68,14 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
 
   // Filters, page and totals are worked out in the database: a click on a filter, a page or a row menu reads only the
   // rows shown and the sums, never every contract and commission line of the company (audit 06/11/2026, G3).
-  const [{ data: listData, error: listError }, { data: banks }, { data: agreements }, { data: sellers }, { data: groups }, { data: stages }] = await Promise.all([
-    supabase.rpc('contract_list', { p_org: membership.organization_id, p_filters: f, p_limit: size, p_page: askedPage }),
+  const [{ data: listData, error: listError }, { data: banks }, { data: agreements }, { data: sellers }, { data: groups }, { data: stages }, { data: types }] = await Promise.all([
+    supabase.rpc('contract_list', { p_org: membership.organization_id, p_filters: rpcFilters(f), p_limit: size, p_page: askedPage }),
     supabase.from('organization_banks').select('id,name').order('name'),
     supabase.from('organization_agreements').select('id,name').order('name'),
     supabase.from('commercial_sellers').select('id,name,code,commission_group_id').order('name'),
     supabase.from('commission_groups').select('id,name').order('sort_order').order('name'),
     supabase.from('operational_stages').select('id,name,canonical_state,is_active').order('sort_order'),
+    supabase.from('contract_types').select('id,name,is_active').order('sort_order').order('name'),
   ])
   const list = (listData ?? { total: 0, page: 1, hidden_closed: 0, any: false, sums: {}, rows: [] }) as ListResult
   const rows = list.rows ?? []
@@ -89,7 +91,7 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
   // Seller = payable; margin = company margin by the rule + what the change kept in the company.
   const sellerGets = (c: Row) => (c.has_po ? dec(c.payable) : dec(c.originator))
   const marginOf = (c: Row) => (c.has_po ? add(dec(c.company), sub(dec(c.rule_amount), dec(c.payable))) : dec(c.company))
-  const showClosed = !!f.encerradas || CLOSED_STATUSES.includes(f.situacao)
+  const showClosed = !!f.encerradas || CLOSED_STATUSES.includes(f.situacao) || !!(f.ades || f.clientes)
   const sumText = (k: keyof ListResult['sums']) => money(dec(list.sums?.[k]))
 
   // The quick-change window (?contrato=&acao=) over the list; forms return to the list with its filters.
@@ -99,6 +101,13 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
     return `/app/contratos?${q.toString()}`
   }
 
+  // Busca por lista: the ADEs and the clients (by id; the CPFs are shown back in the box, never in the address).
+  const listAdes = adeList(f.ades)
+  const listIds = idList(f.clientes).filter(id => id !== '00000000-0000-0000-0000-000000000000')
+  const cpfNotFound = Math.min(LIST_MAX, Math.max(0, Number(one(sp.cpf_nf)) || 0))
+  const listOn = !!(f.ades || f.clientes || cpfNotFound)
+  const { data: listClients } = listIds.length ? await supabase.from('clients').select('id,cpf').in('id', listIds) : { data: [] as { id: string; cpf: string | null }[] }
+  const excelHref = qs({ p: '' }).replace('/app/contratos?', '/api/contratos/excel?')
   const { data: chosenClient } = f.cliente ? await supabase.from('clients').select('id,full_name,cpf').eq('id', f.cliente).maybeSingle() : { data: null }
   const newHref = `/app/propostas/nova${f.cliente ? `?cliente=${f.cliente}` : ''}`
   const newButton = (label: string) => canCreate ? <Link href={newHref} className="inline-flex h-10 items-center gap-2 rounded-[10px] bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-strong"><FilePlus2 size={16} aria-hidden />{label}</Link> : null
@@ -125,7 +134,38 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
     {c.pendency_reason && c.situation !== 'pending_external' && <span title={c.pendency_reason}><Badge tone="diverged">Pendência</Badge></span>}
   </>
   const emptyText = f.cliente ? 'Este cliente ainda não tem contrato.' : list.any ? 'Nenhum contrato com esses filtros.' : 'Nenhum contrato cadastrado ainda.'
-  const filtersOn = activeCount({ ...f, cliente: '', pago_de: '', pago_ate: '', encerradas: '' }, ['q'])
+  const filtersOn = activeCount({ ...f, cliente: '', pago_de: '', pago_ate: '', encerradas: '', ades: '', clientes: '' }, ['q'])
+  const commissionOn = !!(f.comissao || f.repasse || f.desatualizado || f.alterado)
+  const tabs = [{ label: 'Filtros', content: (
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <label className={lbl}>Tipo de data<select name="data" defaultValue={f.data} className="field mt-1.5">{DATE_KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+      <label className={lbl}>De<input type="date" name="de" defaultValue={f.de} className="field mt-1.5" /></label>
+      <label className={lbl}>Até<input type="date" name="ate" defaultValue={f.ate} className="field mt-1.5" /></label>
+      <label className={lbl}>Situação<select name="situacao" defaultValue={f.situacao} className="field mt-1.5"><option value="">Todas</option>{situationOptions((stages ?? []).filter(s => s.is_active)).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
+      <label className={lbl}>Banco<select name="banco" defaultValue={f.banco} className="field mt-1.5"><option value="">Todos</option><option value="none">Sem banco</option>{(banks ?? []).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+      <label className={lbl}>Convênio<select name="convenio" defaultValue={f.convenio} className="field mt-1.5"><option value="">Todos</option>{(agreements ?? []).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+      <label className={lbl}>Tipo de contrato<select name="tipo" defaultValue={f.tipo} className="field mt-1.5"><option value="">Todos</option>{(types ?? []).filter(t => t.is_active || t.id === f.tipo).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+      <label className={lbl}>Tabela<input name="tabela" defaultValue={f.tabela} maxLength={60} placeholder="Parte do nome" className="field mt-1.5" /></label>
+      <label className={lbl}>Vendedor<select name="vendedor" defaultValue={f.vendedor} className="field mt-1.5"><option value="">Todos</option><option value="none">Sem vendedor</option>{(sellers ?? []).map(s => <option key={s.id} value={s.id}>{s.code ? `${String(s.code).padStart(3, '0')} · ` : ''}{s.name}</option>)}</select></label>
+      <label className={lbl}>Grupo do vendedor<select name="grupo" defaultValue={f.grupo} className="field mt-1.5"><option value="">Todos</option>{(groups ?? []).map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
+    </div>) },
+  ...(finance ? [{ label: 'Comissão e repasse', content: (
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <label className={lbl}>Comissão<select name="comissao" defaultValue={f.comissao} className="field mt-1.5"><option value="">Todas</option><option value="calculada">Calculada</option><option value="pendente">Não calculada</option></select></label>
+      <label className={lbl}>Repasse ao vendedor<select name="repasse" defaultValue={f.repasse} className="field mt-1.5"><option value="">Todos</option><option value="aguardando">Aguardando (cliente, físico ou banco)</option><option value="banco">Aguardando comissão do banco</option><option value="gratificacao">Aguardando Gratificação</option><option value="divergente">Comissão do banco divergente</option><option value="creditado">Liberado, a pagar</option><option value="pago">Pago ao vendedor</option><option value="sem_repasse">Sem repasse (vendedor recebe R$ 0)</option><option value="concluido">Concluído (pago ou sem repasse)</option></select></label>
+      <label className={`${lbl} flex items-center gap-2 self-end pb-2`}><input type="checkbox" name="desatualizado" value="1" defaultChecked={!!f.desatualizado} className="accent-[var(--brand)]" />Só comissão desatualizada</label>
+      {owner && <label className={`${lbl} flex items-center gap-2 self-end pb-2`}><input type="checkbox" name="alterado" value="1" defaultChecked={!!f.alterado} className="accent-[var(--brand)]" />Só repasse alterado</label>}
+    </div>) }] : []),
+  { label: 'Lista de ADE/CPF', content: (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <label className={lbl}>Nº do contrato (ADE), um por linha<textarea form="lista-form" name="ades" rows={5} defaultValue={listAdes.join('\n')} className="field mt-1.5 h-auto py-2 font-mono" /></label>
+      <label className={lbl}>CPF do cliente, um por linha<textarea form="lista-form" name="cpfs" rows={5} defaultValue={(listClients ?? []).map(c => formatCpf(c.cpf)).join('\n')} className="field mt-1.5 h-auto py-2 font-mono" /></label>
+      <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+        <button form="lista-form" className="inline-flex h-10 items-center gap-1.5 rounded-[10px] bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-strong"><Search size={15} aria-hidden />Buscar lista</button>
+        <span className="text-xs text-muted">Até {LIST_MAX} de cada. Mostra os contratos de qualquer ADE ou CPF da lista, inclusive cancelados e recusados.</span>
+      </div>
+    </div>) }]
+  const initialTab = listOn ? tabs.length - 1 : finance && commissionOn ? 1 : 0
 
   return (
     <section>
@@ -135,32 +175,30 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
         actions={<>{canRecalc && <Link href={`${qs({})}&acao=associar`} scroll={false} className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-line-strong bg-surface px-4 text-sm font-medium text-ink hover:bg-surface-muted"><Link2 size={16} aria-hidden />Associar proposta</Link>}{newButton('Novo contrato')}</>} />
 
       <Card className="mb-4">
-        <CpfSearchForm action="/app/contratos" mode="filter" className="grid gap-3 p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-4">
-          <label className={lbl}>Cliente (nome ou CPF) ou nº do contrato
-            <input name="q" defaultValue={f.q} maxLength={80} placeholder="Nome, CPF ou nº do contrato" className="field mt-1.5" />
-          </label>
-          {f.cliente && <input type="hidden" name="cliente" value={f.cliente} />}
-          {f.encerradas && <input type="hidden" name="encerradas" value="1" />}
-          {f.pago_de && <input type="hidden" name="pago_de" value={f.pago_de} />}{f.pago_ate && <input type="hidden" name="pago_ate" value={f.pago_ate} />}
-          <input type="hidden" name="n" value={size} />
-          <MobileFilters active={filtersOn}>
-            <label className={lbl}>Cadastrado de<input type="date" name="de" defaultValue={f.de} className="field mt-1.5" /></label>
-            <label className={lbl}>Cadastrado até<input type="date" name="ate" defaultValue={f.ate} className="field mt-1.5" /></label>
-            <label className={lbl}>Situação<select name="situacao" defaultValue={f.situacao} className="field mt-1.5"><option value="">Todas</option>{situationOptions((stages ?? []).filter(s => s.is_active)).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
-            <label className={lbl}>Banco<select name="banco" defaultValue={f.banco} className="field mt-1.5"><option value="">Todos</option><option value="none">Sem banco</option>{(banks ?? []).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
-            <label className={lbl}>Convênio<select name="convenio" defaultValue={f.convenio} className="field mt-1.5"><option value="">Todos</option>{(agreements ?? []).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
-            <label className={lbl}>Vendedor<select name="vendedor" defaultValue={f.vendedor} className="field mt-1.5"><option value="">Todos</option><option value="none">Sem vendedor</option>{(sellers ?? []).map(s => <option key={s.id} value={s.id}>{s.code ? `${String(s.code).padStart(3, '0')} · ` : ''}{s.name}</option>)}</select></label>
-            <label className={lbl}>Grupo do vendedor<select name="grupo" defaultValue={f.grupo} className="field mt-1.5"><option value="">Todos</option>{(groups ?? []).map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
-            {finance && <label className={lbl}>Comissão<select name="comissao" defaultValue={f.comissao} className="field mt-1.5"><option value="">Todas</option><option value="calculada">Calculada</option><option value="pendente">Não calculada</option></select></label>}
-            {finance && <label className={lbl}>Repasse ao vendedor<select name="repasse" defaultValue={f.repasse} className="field mt-1.5"><option value="">Todos</option><option value="aguardando">Aguardando (cliente, físico ou banco)</option><option value="banco">Aguardando comissão do banco</option><option value="gratificacao">Aguardando Gratificação</option><option value="divergente">Comissão do banco divergente</option><option value="creditado">Liberado, a pagar</option><option value="pago">Pago ao vendedor</option><option value="sem_repasse">Sem repasse (vendedor recebe R$ 0)</option><option value="concluido">Concluído (pago ou sem repasse)</option></select></label>}
-            {finance && <label className={`${lbl} flex items-center gap-2 self-end pb-2`}><input type="checkbox" name="desatualizado" value="1" defaultChecked={!!f.desatualizado} className="accent-[var(--brand)]" />Só comissão desatualizada</label>}
-            {owner && <label className={`${lbl} flex items-center gap-2 self-end pb-2`}><input type="checkbox" name="alterado" value="1" defaultChecked={!!f.alterado} className="accent-[var(--brand)]" />Só repasse alterado</label>}
-          </MobileFilters>
-          <div className="flex items-end gap-2 lg:col-span-3">
+        <form id="lista-form" action={searchContractList} className="hidden"><input type="hidden" name="n" value={size} /></form>
+        <CpfSearchForm action="/app/contratos" mode="filter" className="p-4 sm:p-5">
+          <div className="flex flex-wrap items-end gap-2">
+            <label className={`${lbl} min-w-0 flex-1 basis-64`}>Cliente (nome ou CPF) ou nº do contrato
+              <input name="q" defaultValue={f.q} maxLength={80} placeholder="Nome, CPF ou nº do contrato" className="field mt-1.5" />
+            </label>
             <button className="inline-flex h-10 items-center gap-1.5 rounded-[10px] bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-strong"><Search size={15} aria-hidden />Buscar</button>
             <Link href="/app/contratos" className="inline-flex h-10 items-center rounded-[10px] border border-line px-3 text-sm text-ink-soft hover:bg-surface-muted">Limpar</Link>
           </div>
+          {f.cliente && <input type="hidden" name="cliente" value={f.cliente} />}
+          {f.encerradas && <input type="hidden" name="encerradas" value="1" />}
+          {f.pago_de && <input type="hidden" name="pago_de" value={f.pago_de} />}{f.pago_ate && <input type="hidden" name="pago_ate" value={f.pago_ate} />}
+          {f.ades && <input type="hidden" name="ades" value={f.ades} />}{f.clientes && <input type="hidden" name="clientes" value={f.clientes} />}
+          <input type="hidden" name="n" value={size} />
+          <div className="mt-3 sm:mt-0"><MobileFilters active={filtersOn}><FilterTabs tabs={tabs} initial={initialTab} /></MobileFilters></div>
         </CpfSearchForm>
+        {listOn && (
+          <div className="flex flex-wrap items-center gap-3 border-t border-line px-5 py-3 text-sm">
+            <span className="text-ink-soft">Busca por lista: {listAdes.length} ADE · {listIds.length} cliente{listIds.length === 1 ? '' : 's'}
+              {!!list.ades_missing?.length && <span className="text-[#B45309]"> · ADE não encontrado: {list.ades_missing.join(', ')}</span>}
+              {cpfNotFound > 0 && <span className="text-[#B45309]"> · {cpfNotFound} CPF não encontrado{cpfNotFound === 1 ? '' : 's'}</span>}</span>
+            <Link href={qs({ ades: '', clientes: '', p: 1 })} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-ink-soft hover:bg-surface-muted"><X size={14} aria-hidden />Tirar lista</Link>
+          </div>
+        )}
         {(f.pago_de || f.pago_ate) && (
           <div className="flex flex-wrap items-center gap-3 border-t border-line px-5 py-3 text-sm">
             <span className="text-ink-soft">Pagos ao cliente {f.pago_de === f.pago_ate ? `em ${dateBrIso(f.pago_de)}` : `de ${dateBrIso(f.pago_de)} até ${dateBrIso(f.pago_ate)}`}</span>
@@ -191,8 +229,11 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
 
       <Card>
         <CardHeader title={<span className="flex items-center gap-2">Contratos <Badge tone="neutral">{total}</Badge></span>}
-          action={CLOSED_STATUSES.includes(f.situacao) ? undefined : <Link href={qs({ encerradas: f.encerradas ? '' : '1', p: 1 })} scroll={false} className="inline-flex h-9 items-center rounded-[10px] border border-line bg-surface px-3 text-sm text-ink-soft hover:bg-surface-muted">
-            {f.encerradas ? 'Esconder canceladas e recusadas' : `Mostrar canceladas e recusadas (${showClosed ? 0 : list.hidden_closed ?? 0})`}</Link>} />
+          action={<span className="flex flex-wrap items-center gap-2">
+            {total > 0 && <a href={excelHref} className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-line bg-surface px-3 text-sm text-ink-soft hover:bg-surface-muted"><FileSpreadsheet size={15} aria-hidden />Excel</a>}
+            {!CLOSED_STATUSES.includes(f.situacao) && !listOn && <Link href={qs({ encerradas: f.encerradas ? '' : '1', p: 1 })} scroll={false} className="inline-flex h-9 items-center rounded-[10px] border border-line bg-surface px-3 text-sm text-ink-soft hover:bg-surface-muted">
+              {f.encerradas ? 'Esconder canceladas e recusadas' : `Mostrar canceladas e recusadas (${showClosed ? 0 : list.hidden_closed ?? 0})`}</Link>}
+          </span>} />
         {canRecalc && <div className="mt-3 hidden md:block"><RecalcBar action={recalcContracts} sellerAction={bulkSeller} sellers={(sellers ?? []).map(s => ({ id: s.id, name: `${s.code ? `${String(s.code).padStart(3, '0')} · ` : ''}${s.name}` }))} /></div>}
 
         {/* Phone: one card per contract (client, situation, value), no sideways scrolling. */}

@@ -21,8 +21,32 @@ export function listSearch(raw: string): string {
 }
 
 export type ContractFilters = {
-  q: string; de: string; ate: string; banco: string; convenio: string; vendedor: string; grupo: string; situacao: string; cliente: string
+  q: string; data: string; de: string; ate: string; banco: string; convenio: string; tipo: string; tabela: string; vendedor: string; grupo: string; situacao: string; cliente: string
   comissao: string; alterado: string; desatualizado: string; repasse: string; pago_de: string; pago_ate: string; encerradas: string
+  ades: string; clientes: string
+}
+
+// Busca de contratos (15/12/2026): which day "de/até" reads, and the pasted lists.
+export const DATE_KINDS = [['', 'Cadastro'], ['pago', 'Pago ao cliente'], ['fisico', 'Físico recebido']] as const
+export const LIST_MAX = 100
+const ADE = /^[0-9A-Za-z][0-9A-Za-z._/-]{0,39}$/
+
+// A pasted list of contract numbers (one per line, or separated by commas/semicolons): kept in order, no repeats,
+// at most LIST_MAX. Anything that is not a contract number is dropped.
+export function adeList(raw: string): string[] {
+  const out: string[] = []
+  for (const part of raw.split(/[\s,;]+/)) { const v = part.trim(); if (ADE.test(v) && !out.includes(v)) out.push(v); if (out.length >= LIST_MAX) break }
+  return out
+}
+// Client ids of the address (comma separated uuids), at most LIST_MAX.
+export function idList(raw: string): string[] {
+  const out: string[] = []
+  for (const part of raw.split(',')) { const v = uuid(part.trim()); if (v && !out.includes(v)) out.push(v); if (out.length >= LIST_MAX) break }
+  return out
+}
+// What contract_list receives: the lists go as arrays.
+export function rpcFilters(f: ContractFilters, extra: Record<string, string> = {}) {
+  return { ...f, ades: adeList(f.ades), clientes: idList(f.clientes), ...extra }
 }
 
 const REPASSE = ['aguardando', 'banco', 'gratificacao', 'divergente', 'creditado', 'pago', 'sem_repasse', 'concluido']
@@ -30,14 +54,16 @@ const REPASSE = ['aguardando', 'banco', 'gratificacao', 'divergente', 'creditado
 export function contractFilters(get: (k: string) => string, situacao: string): ContractFilters {
   return {
     q: listSearch(get('q')),
+    data: DATE_KINDS.some(([k]) => k === get('data')) ? get('data') : '',
     de: day(get('de')), ate: day(get('ate')),
-    banco: uuidOrNone(get('banco')), convenio: uuid(get('convenio')), vendedor: uuidOrNone(get('vendedor')), grupo: uuid(get('grupo')),
+    banco: uuidOrNone(get('banco')), convenio: uuid(get('convenio')), tipo: uuid(get('tipo')), tabela: get('tabela').replace(/\s+/g, ' ').trim().slice(0, 60), vendedor: uuidOrNone(get('vendedor')), grupo: uuid(get('grupo')),
     situacao, cliente: uuid(get('cliente')),
     comissao: ['calculada', 'pendente'].includes(get('comissao')) ? get('comissao') : '',
     alterado: get('alterado') ? '1' : '', desatualizado: get('desatualizado') ? '1' : '',
     repasse: REPASSE.includes(get('repasse')) ? get('repasse') : '',
     pago_de: day(get('pago_de')), pago_ate: day(get('pago_ate')),
     encerradas: get('encerradas') === '1' ? '1' : '',
+    ades: adeList(get('ades')).join(','), clientes: idList(get('clientes')).join(','),
   }
 }
 
