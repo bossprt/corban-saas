@@ -110,3 +110,34 @@ test('bevicred Daycoval table: an unknown form, a monthly deferred or a missing 
   assert.equal(err([...DAY.slice(0, 3), day('DAYCOVAL GOV ACRE NOVO TAB 1 DIG 96X', 'NOVO', ['2.40', '2.40'], '96', '7.50', '7.00')]), 'bevicred_total_mismatch')
   assert.equal(err([DAY[0], DAY_TOP.slice(0, 10), DAY_SUB.slice(0, 10), ...DAY.slice(3)]), 'bevicred_layout_changed')
 })
+
+// Banco do Brasil "BB MAIS INSS" (MAIS VALOR, 16/12/2026): the Daycoval layout with the term range in the name
+// ("... 85 A 108X") and in "Prazo" ("85 a 108"), "Descrição Banco" empty, and the same table on several lines with
+// other rates and dates (same commission). Fictitious partner and codes; values as the bank's file.
+const bb = (name: string, form: string, rate: [string, string], term: string, vista: string, date = '2026-12-01') =>
+  ['900200', '', date, name, form, rate[0], rate[1], term, vista, vista, '0.00', '0.00']
+const BB = [
+  ['Código Parceiro: SUB00-000000 - PARCEIRO FICTICIO'], DAY_TOP, DAY_SUB,
+  bb('BB MAIS INSS - NOVO TAB VALOR CONTRATO ACIMA DE 20000.00 85 A 108X', 'NOVO', ['1.80', '1.85'], '85 a 108', '4.70'),
+  bb('BB MAIS INSS REFIN LIQ TAB 85 A 108X', 'REFIN', ['1.85', '1.85'], '85 a 108', '4.70'),
+  bb('BB MAIS INSS REFIN LIQ TAB 85 A 108X', 'REFIN', ['1.80', '1.80'], '85 a 108', '4.70', '2026-11-06'),
+  bb('BB MAIS INSS - NOVO TAB VALOR CONTRATO 100.00 A 19999.99 61 A 84X', 'NOVO', ['1.85', '1.85'], '61 a 84', '2.00'),
+  bb('BB MAIS INSS - NOVO TAB 48 A 60X', 'NOVO', ['1.75', '1.79'], '48 a 60', '1.75'),
+  bb('BB MAIS INSS REFIN LIQ TAB 61 A 84X', 'REFIN', ['1.75', '1.75'], '61 a 84', '2.00', '2026-11-06'),
+  bb('BB MAIS INSS - NOVO TAB 1 A 47X', 'NOVO', ['0.00', '0.00'], '1 a 47', '0.00', '2026-09-17'),
+]
+
+test('bevicred Banco do Brasil table: term range cut from the name, read with no issue, 4 tables', () => {
+  const r = bevicredGridRows(BB)
+  assert.ok(!('error' in r))
+  assert.deepEqual(r.rows[2], ['INSS', 'BB MAIS INSS REFIN LIQ TAB', '', '2026-12-01', 'refinanciamento', '85', '108', '1.85', '4.70', ''])
+  const raw = r.rows.map((x, i) => [i === 0 ? 'Banco' : 'Banco do Brasil', ...x])
+  const m = mapSmartCommercialRows(raw, {
+    contractTypes: [{ id: 'n', name: 'Novo', tech_key: 'novo' }, { id: 'r', name: 'Refinanciamento', tech_key: 'refinanciamento' }],
+    groups: [], components: [{ id: 'u', tech_key: 'upfront', name: 'À vista' }, { id: 'd', tech_key: 'deferred', name: 'Diferido' }],
+    defaultBase: 'LÍQUIDO', // the file has no base: the screen asks for it
+  })
+  assert.deepEqual(m.issues, [])
+  assert.deepEqual(m.summary.tables.map(t => t.split(' · ').at(-1)).sort(), ['BB MAIS INSS - NOVO TAB', 'BB MAIS INSS - NOVO TAB VALOR CONTRATO 100.00 A 19999.99',
+    'BB MAIS INSS - NOVO TAB VALOR CONTRATO ACIMA DE 20000.00', 'BB MAIS INSS REFIN LIQ TAB'])
+})
