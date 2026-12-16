@@ -25,7 +25,7 @@ test('Bevicred: status to stage, table name without the term, bank names', () =>
   assert.equal(bevicredTableName('BB MAIS INSS - NOVO TAB VALOR CONTRATO 100.00 A 19999.99 61 A 84X'), 'BB MAIS INSS - NOVO TAB VALOR CONTRATO 100.00 A 19999.99')
   assert.ok(sameBank('C6 BANK', 'C6 Bank'))
   assert.ok(sameBank('DAYCOVAL', 'Daycoval'))
-  assert.ok(!sameBank('BB MAIS', 'Banco do Brasil'))
+  assert.ok(!sameBank('BB MAIS', 'BRB'))
   assert.ok(!sameBank('', 'Daycoval'))
 })
 
@@ -93,6 +93,7 @@ test('Bevicred search offers only the Bevicred tables of the line banks (owner, 
 test('Banco do Brasil: Bevicred "BB+" is the bank registered as Banco do Brasil', () => {
   assert.ok(sameBank('BB+', 'Banco do Brasil'))
   assert.ok(sameBank('BB', 'BANCO DO BRASIL S.A.'))
+  assert.ok(sameBank('BB MAIS', 'Banco do Brasil')) // as the API sends it (print of 16/12/2026)
   assert.ok(!sameBank('BB+', 'BRB'))
   assert.ok(!sameBank('BMG', 'Banco do Brasil'))
 })

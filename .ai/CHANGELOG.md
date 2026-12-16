@@ -94,6 +94,9 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ## [Unreleased]
 
+### Bevicred: "BB MAIS" é o Banco do Brasil (16/12/2026)
+- Corrigido (print do dono): a API manda o banco como "BB MAIS", não "BB+". Agora "BB MAIS" também é reconhecido como o Banco do Brasil cadastrado. O teste antigo que dizia o contrário (#185, quando não se sabia) foi trocado: "BB MAIS" não é o BRB.
+
 ### Bevicred: "BB+" é o Banco do Brasil (16/12/2026)
 - Corrigido (dono: "está dando erro dizendo que o banco BB+ não está cadastrado no Corban"): a API da Bevicred chama o Banco do Brasil de "BB+"; a busca de contratos agora reconhece "BB"/"BB+" como o banco cadastrado "Banco do Brasil".
 
