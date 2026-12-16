@@ -90,6 +90,13 @@ test('Bevicred search offers only the Bevicred tables of the line banks (owner, 
   assert.equal(tableFitsLayout(nasp, { bank_id: 'daycoval', provider_name: 'Bevicred' }, banks, 'nasp'), false)
 })
 
+test('Banco do Brasil: Bevicred "BB+" is the bank registered as Banco do Brasil', () => {
+  assert.ok(sameBank('BB+', 'Banco do Brasil'))
+  assert.ok(sameBank('BB', 'BANCO DO BRASIL S.A.'))
+  assert.ok(!sameBank('BB+', 'BRB'))
+  assert.ok(!sameBank('BMG', 'Banco do Brasil'))
+})
+
 test('Banco do Brasil (Bevicred): each API table name finds its one imported table', async () => {
   const { matchTable } = await import('../../src/lib/imports/contract-layout')
   // The names the Bevicred table import gives the 4 BB MAIS INSS tables (file of 16/12/2026).
