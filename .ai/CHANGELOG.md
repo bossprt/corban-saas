@@ -94,6 +94,10 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ## [Unreleased]
 
+### Bevicred Banco do Brasil: contrato acha a tabela (16/12/2026)
+- Corrigido (dono: tabela BB MAIS INSS da MAIS VALOR, ligada à Bevicred, "que não dê nenhum tipo de erro" e case com os contratos da API): os nomes do BB terminam com a faixa de prazo ("... REFIN LIQ TAB 85 A 108X"). A importação da tabela cortava a faixa inteira e a leitura da API cortava só "108X", então nenhum contrato BB achava a tabela. Agora os dois cortam igual.
+- Testes: o arquivo do BB (cópia fictícia) importa sem erro em 4 tabelas; cada nome vindo da API acha exatamente uma delas.
+
 ### Tabela feita à mão: incluir linha de comissão (16/12/2026)
 - Corrigido (dono: "Tentei cadastrar uma tabela manualmente não deu certo na mais valor"; "Já era p ser assim"): a tabela criada em Nova tabela nascia sem linhas e a tela só editava linhas vindas de planilha, então publicar era sempre recusado. A vigência em rascunho ganhou "Incluir linha": tipo de contrato, prazo de/até, faixa de valor opcional, base (bruto/líquido), à vista da empresa e imposto. Bônus, diferido e grupos seguem no "Alterar comissão" da linha.
 - Corrigido: publicar sem nenhuma linha dizia "linhas sem taxa nem coeficiente"; agora pede para incluir ao menos uma linha. O aviso depois de criar a tabela também passou a mandar incluir as linhas.

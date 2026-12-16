@@ -35,7 +35,9 @@ export function bevicredStage(status: string): string {
 }
 
 // "C6 BANK NOVO INSS ML TKT ATE 6K WEB 108X" is the table "C6 BANK NOVO INSS ML TKT ATE 6K WEB".
-export const bevicredTableName = (s: string) => text(s).replace(/\s+\d{1,3}\s*X$/i, '').trim()
+// Banco do Brasil names carry the whole term range ("BB MAIS INSS REFIN LIQ TAB 85 A 108X"): it is cut the same way the
+// Bevicred table import cuts it (bevicred-table.ts), or the contract never finds its table (owner, 16/12/2026).
+export const bevicredTableName = (s: string) => text(s).replace(/\s+(\d{1,3}\s+A\s+)?\d{1,3}\s*X$/i, '').trim()
 
 // "C6 BANK" and "C6 Bank", "BANCO DAYCOVAL" and "Daycoval": the same bank.
 const bankCore = (s: string) => normalize(s).replace(/\b(banco|bank|s\.?a\.?)\b/g, ' ').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()

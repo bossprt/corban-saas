@@ -21,6 +21,8 @@ test('Bevicred: status to stage, table name without the term, bank names', () =>
   assert.equal(bevicredStage(''), 'Em análise no banco')
   assert.equal(bevicredTableName('C6 BANK NOVO INSS ML TKT ATE 6K WEB 108X'), 'C6 BANK NOVO INSS ML TKT ATE 6K WEB')
   assert.equal(bevicredTableName('DAYCOVAL GOV ACRE NOVO TAB 5 DIG 60X'), 'DAYCOVAL GOV ACRE NOVO TAB 5 DIG')
+  assert.equal(bevicredTableName('BB MAIS INSS REFIN LIQ TAB 85 A 108X'), 'BB MAIS INSS REFIN LIQ TAB')
+  assert.equal(bevicredTableName('BB MAIS INSS - NOVO TAB VALOR CONTRATO 100.00 A 19999.99 61 A 84X'), 'BB MAIS INSS - NOVO TAB VALOR CONTRATO 100.00 A 19999.99')
   assert.ok(sameBank('C6 BANK', 'C6 Bank'))
   assert.ok(sameBank('DAYCOVAL', 'Daycoval'))
   assert.ok(!sameBank('BB MAIS', 'Banco do Brasil'))
@@ -86,4 +88,21 @@ test('Bevicred search offers only the Bevicred tables of the line banks (owner, 
   assert.equal(tableFitsLayout(efm, { bank_id: 'daycoval', provider_name: 'Bevicred' }, banks, 'daycoval'), false)
   assert.equal(tableFitsLayout(nasp, { bank_id: 'nasp', provider_name: null }, banks, 'nasp'), true)
   assert.equal(tableFitsLayout(nasp, { bank_id: 'daycoval', provider_name: 'Bevicred' }, banks, 'nasp'), false)
+})
+
+test('Banco do Brasil (Bevicred): each API table name finds its one imported table', async () => {
+  const { matchTable } = await import('../../src/lib/imports/contract-layout')
+  // The names the Bevicred table import gives the 4 BB MAIS INSS tables (file of 16/12/2026).
+  const tables = ['BB MAIS INSS - NOVO TAB', 'BB MAIS INSS - NOVO TAB VALOR CONTRATO 100.00 A 19999.99',
+    'BB MAIS INSS - NOVO TAB VALOR CONTRATO ACIMA DE 20000.00', 'BB MAIS INSS REFIN LIQ TAB'].map(name => ({ name }))
+  const cases: [string, string][] = [
+    ['BB MAIS INSS REFIN LIQ TAB 85 A 108X', 'BB MAIS INSS REFIN LIQ TAB'],
+    ['BB MAIS INSS - NOVO TAB 48 A 60X', 'BB MAIS INSS - NOVO TAB'],
+    ['BB MAIS INSS - NOVO TAB VALOR CONTRATO 100.00 A 19999.99 61 A 84X', 'BB MAIS INSS - NOVO TAB VALOR CONTRATO 100.00 A 19999.99'],
+    ['BB MAIS INSS - NOVO TAB VALOR CONTRATO ACIMA DE 20000.00 85 A 108X', 'BB MAIS INSS - NOVO TAB VALOR CONTRATO ACIMA DE 20000.00'],
+  ]
+  for (const [api, want] of cases) {
+    const hit = matchTable(bevicredTableName(api), tables)
+    assert.equal(typeof hit === 'object' ? hit.name : hit, want, api)
+  }
 })
