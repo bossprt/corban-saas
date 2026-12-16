@@ -94,6 +94,9 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ## [Unreleased]
 
+### Bevicred: "BB+" é o Banco do Brasil (16/12/2026)
+- Corrigido (dono: "está dando erro dizendo que o banco BB+ não está cadastrado no Corban"): a API da Bevicred chama o Banco do Brasil de "BB+"; a busca de contratos agora reconhece "BB"/"BB+" como o banco cadastrado "Banco do Brasil".
+
 ### Bevicred Banco do Brasil: contrato acha a tabela (16/12/2026)
 - Corrigido (dono: tabela BB MAIS INSS da MAIS VALOR, ligada à Bevicred, "que não dê nenhum tipo de erro" e case com os contratos da API): os nomes do BB terminam com a faixa de prazo ("... REFIN LIQ TAB 85 A 108X"). A importação da tabela cortava a faixa inteira e a leitura da API cortava só "108X", então nenhum contrato BB achava a tabela. Agora os dois cortam igual.
 - Testes: o arquivo do BB (cópia fictícia) importa sem erro em 4 tabelas; cada nome vindo da API acha exatamente uma delas.
