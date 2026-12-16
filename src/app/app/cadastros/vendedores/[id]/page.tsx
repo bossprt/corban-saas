@@ -9,6 +9,8 @@ import { requireAppContext } from '@/lib/appContext'
 import { atLeast } from '@/lib/rbac'
 import { CATEGORY_LABEL, originText, sellerCode } from '@/lib/sellers'
 import { isUuid } from '@/lib/team'
+import { todaySP } from '@/lib/dates'
+import { certificateStatus, certificateText } from '@/lib/sellerBankLogins'
 import { createSellerPortalAccess, linkSellerUser, saveSeller, setSellerActive } from '../actions'
 import { memberEmails } from '@/lib/team.server'
 import { PasswordPair } from '@/components/PasswordPair'
@@ -30,7 +32,7 @@ export default async function SellerPage({ params, searchParams }: { params: Pro
   // Bank data: admin, manager and finance (the database enforces the same).
   const canSeeBank = canEdit || can(access, 'financeiro.view')
 
-  const [{ data: groups }, { data: branches }, seller, profile, accounts, contacts] = await Promise.all([
+  const [{ data: groups }, { data: branches }, seller, profile, accounts, contacts, bankLogins] = await Promise.all([
     supabase.from('commission_groups').select('id,name,is_active').order('sort_order').order('name'),
     supabase.from('organization_branches').select('id,name,is_active').eq('is_active', true).order('name'),
     isNew ? Promise.resolve({ data: null }) : supabase.from('commercial_sellers').select('id,code,name,tax_id,seller_category,commission_group_id,branch_id,is_active,user_id,origin,imported_at,commission_payment_frequency,receives_deferred,is_internal').eq('id', id).maybeSingle(),
@@ -39,6 +41,7 @@ export default async function SellerPage({ params, searchParams }: { params: Pro
       .select('id,transfer_method,account_type,bank_code,bank_name,branch,account_number,account_digit,pix_key_type,pix_key,holder_name,holder_document,note,is_primary')
       .eq('seller_id', id).is('removed_at', null).order('is_primary', { ascending: false }).order('created_at'),
     isNew ? Promise.resolve({ data: [] }) : supabase.from('seller_contacts').select('name,cpf,role,mobile,email').eq('seller_id', id).order('created_at'),
+    isNew ? Promise.resolve({ data: [] }) : supabase.from('seller_bank_logins').select('id,login,certificate_number,certificate_valid_until,organization_banks(name)').eq('seller_id', id).eq('is_active', true).order('login'),
   ])
   const s = seller.data
   if (!isNew && !s) notFound()
@@ -133,6 +136,25 @@ export default async function SellerPage({ params, searchParams }: { params: Pro
           accounts={request ? prefillAccounts : (accounts.data ?? []) as SellerAccount[]} contacts={request ? r?.contacts ?? [] : (contacts.data ?? []) as SellerContact[]}
           groups={groupOptions} branches={(branches ?? []).map(b => ({ id: b.id, name: b.name }))} canEdit={canEdit} canSeeBank={canSeeBank} />
       </Card>
+
+      {s && (
+        <Card className="mt-4">
+          <CardHeader title="Usuários nos bancos" action={<Link href={`/app/cadastros/usuarios-bancos?vendedor=${s.id}`} className="text-sm text-brand underline">Cadastrar ou alterar</Link>} />
+          <div className="px-5 pb-5 pt-3 text-sm">
+            {!(bankLogins.data ?? []).length ? <p className="text-muted">Nenhum login cadastrado.</p> : (
+              <ul className="grid gap-1.5">
+                {((bankLogins.data ?? []) as unknown as { id: string; login: string; certificate_number: string | null; certificate_valid_until: string | null; organization_banks: { name: string } | null }[]).map(l => (
+                  <li key={l.id} className="flex flex-wrap items-center gap-2 text-ink-soft">
+                    <span className="text-ink">{l.organization_banks?.name ?? 'Banco'}</span><span className="font-mono text-[13px] text-ink">{l.login}</span>
+                    {l.certificate_number && <span className="text-xs">cert. {l.certificate_number}</span>}
+                    {certificateText(l.certificate_valid_until, todaySP()) && <Badge tone={certificateStatus(l.certificate_valid_until, todaySP()).kind === 'expired' ? 'reversed' : 'pending'}>{certificateText(l.certificate_valid_until, todaySP())}</Badge>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </Card>
+      )}
 
       {s && canEdit && (
         <div className="mt-4 grid gap-4 md:grid-cols-2">

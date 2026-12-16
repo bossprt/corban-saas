@@ -2100,3 +2100,9 @@ Estado antes do handoff:
 - Branch `feat/busca-contratos`. Migration `20261215235527_contract_list_search_v1` aplicada em produção com ok do dono (CREATE OR REPLACE, só acréscimo; produção = local, md5 00d2409d…).
 - Contratos: abas de filtros, tipo de data, tipo de contrato, tabela, lista de ADE/CPF (`searchContractList`, CPF por POST), Excel em `/api/contratos/excel`.
 - Próximo: Usuários nos bancos (migration, precisa de Human Gate).
+
+## 15/12/2026 — Usuários nos bancos (3ª das 3 telas da 2tech)
+
+- Branch `feat/usuarios-bancos`. Migration `20261216004705_seller_bank_logins_v1` (tabela nova, só acréscimo) aplicada em produção com ok do dono (15/12).
+- "CPF certificado" da 2tech é o nº do certificado (dono). Dono pediu ("Inclui") validade do certificado com aviso de 30 dias e uso do login na importação.
+- Tela `/app/cadastros/usuarios-bancos`, Excel `/api/usuarios-bancos` (POST), card na ficha do vendedor; importação usa o login (Digitador do PROSESP) quando a linha não tem vendedor; login desconhecido não dá erro.

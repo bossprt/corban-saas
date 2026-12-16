@@ -19,6 +19,7 @@ import {
   type ContractLine, type HeaderIssue, type LineIssue,
 } from '@/lib/imports/contract-layout'
 import { addDaysISO, todaySP } from '@/lib/dates'
+import { normalizeLogin } from '@/lib/sellerBankLogins'
 
 // The contract import shared by the screen (Propostas > Importar contratos) and the 3-hour Valor portal job. Everything
 // runs with the caller's own Supabase client (RLS): a person's session on the screen, the company's system account
@@ -246,6 +247,12 @@ export async function resolveContracts(ctx: Ctx, formData: FormData): Promise<{ 
   const typeByKey = new Map<string, string>()
   for (const t of (types ?? []) as { id: string; tech_key: string; organization_id: string | null }[])
     if (!typeByKey.has(t.tech_key) || t.organization_id) typeByKey.set(t.tech_key, t.id)
+  // Usuários nos bancos: bank + login → seller, for lines that name the login (Digitador) and no seller.
+  const { data: bankLogins } = sheet.lines.some(l => l.bankLogin)
+    ? await supabase.from('seller_bank_logins').select('seller_id,bank_id,login').eq('is_active', true)
+    : { data: [] }
+  const sellerByLogin = new Map(((bankLogins ?? []) as { seller_id: string; bank_id: string; login: string }[]).map(l => [`${l.bank_id}|${normalizeLogin(l.login)}`, l.seller_id]))
+  const sellerNameById = new Map(((sellers ?? []) as { id: string; name: string }[]).map(s => [s.id, s.name]))
   const sellerByName = new Map<string, string[]>()
   for (const s of (sellers ?? []) as { id: string; name: string }[]) sellerByName.set(normalize(s.name), [...(sellerByName.get(normalize(s.name)) ?? []), s.id])
   const stageByState = new Map<string, string>()
@@ -436,6 +443,11 @@ export async function resolveContracts(ctx: Ctx, formData: FormData): Promise<{ 
       if (ids.length === 1) r.sellerId = ids[0]
       else messages.push(ids.length ? `Vendedor "${line.seller}" com nome repetido na equipe` : `Vendedor "${line.seller}" não encontrado`)
     }
+    if (!r.sellerId && line.bankLogin) {
+      const bankId = (r.versionId ? tableList.find(t => t.versionId === r.versionId)?.bankId : undefined) ?? bank?.id
+      const id = bankId ? sellerByLogin.get(`${bankId}|${normalizeLogin(line.bankLogin)}`) : undefined
+      if (id && (sellers ?? []).some(s => s.id === id)) r.sellerId = id
+    }
     if (line.stage) {
       r.stageId = stageByState.get(line.stage)
       if (!r.stageId) messages.push('Etapa não existe na esteira')
@@ -469,7 +481,9 @@ export async function resolveContracts(ctx: Ctx, formData: FormData): Promise<{ 
   result.lines = resolved.map(({ line: l, tableName, status, messages, tableOptions, versionId, sellerId, meta: m, product }) => ({
     line: l.line, cpf: l.cpf, name: l.name, table: tableName ?? l.table, term: l.term, amount: l.released ?? l.requested,
     // An unknown stage shows the sheet's own text (it used to read "Automática", the label for no stage at all).
-    ade: l.ade, stage: l.stage ? STAGE_LABEL[l.stage] ?? l.stage : l.stageRaw || null, seller: l.seller, status, messages,
+    ade: l.ade, stage: l.stage ? STAGE_LABEL[l.stage] ?? l.stage : l.stageRaw || null,
+    // The seller found by the bank login (Usuários nos bancos) shows by name when the sheet names none.
+    seller: l.seller || (l.bankLogin && sellerId ? sellerNameById.get(sellerId) ?? '' : ''), status, messages,
     ...(tableOptions ? { tableOptions, tableId: versionId } : {}), ...(layout.pdf || layout.api ? { sellerId: sellerId ?? undefined } : {}),
     ...(m ? { origin: m.credential, hint: m.operation || m.tableName, partner: m.partnerName || m.partnerCode } : {}),
     ...(product === undefined ? {} : { product }),

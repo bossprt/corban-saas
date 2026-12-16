@@ -13,6 +13,16 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ---
 
+## Usuários nos bancos (15/12/2026)
+
+### Adicionado
+- Cadastros › Usuários nos bancos: o login de cada vendedor em cada banco (login ou CPF), nº e validade do certificado e observação. Filtro na própria tela (o login pode ser CPF e não vai no endereço), Excel por POST, alterar e desativar (sem apagar).
+- Aviso de certificado vencido ou vencendo em até 30 dias, na tela e na ficha do vendedor (card "Usuários nos bancos").
+- Importação de contratos: quando a linha não traz vendedor, o login do relatório (coluna Digitador no PROSESP/WorkBank, ou "Usuário no banco") acha o vendedor pelo banco da tabela.
+
+### Segurança
+- Tabela `seller_bank_logins` com RLS: só administrador, gerente e supervisor leem e gravam; sem DELETE; empresa, id e autoria imutáveis por trigger. Contrato em `tests/security/seller-bank-logins-contract.sql`.
+
 ## Busca de contratos (15/12/2026)
 
 ### Adicionado
