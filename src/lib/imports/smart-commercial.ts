@@ -141,8 +141,10 @@ const factorDecimal=(raw:string,maxInt=6,scale=12):string|null|'zero'=>{
  if(d===null)return null
  return Number(d)===0?'zero':d
 }
+// Names other systems use for the same type (2tech "Melhor Comissão": "Contrato Novo", 16/12/2026).
+const TYPE_ALIASES:Record<string,string>={contrato_novo:'novo',novo_contrato:'novo',refin_da_portabilidade:'refin_portabilidade'}
 const resolveType=(raw:string,types:readonly SmartImportContractType[])=>{
- const k=n(raw)
+ const k=TYPE_ALIASES[n(raw)]??n(raw)
  return types.find(t=>n(t.name)===k||n(t.tech_key)===k)??null
 }
 // Every commission column is "<type>" or "<type> (<who>)": who is Empresa, a registered seller group, or Repasse N.

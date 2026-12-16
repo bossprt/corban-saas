@@ -13,6 +13,11 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ---
 
+## Importar tabelas: "Contrato Novo" (16/12/2026)
+
+### Corrigido
+- Importar tabelas recusava o relatório Melhor Comissão da 2tech (ICRED/INSS): o tipo "Contrato Novo" não era reconhecido como Novo. Agora é (também "Novo Contrato" e "Refin da Portabilidade").
+
 ## Usuários nos bancos (15/12/2026)
 
 ### Adicionado

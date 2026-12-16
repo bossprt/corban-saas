@@ -82,3 +82,12 @@ test('an amount range needs both ends, the end not below the start, and valid nu
  const none=mapSmartCommercialRows([H,['B','C','T','Novo','12','','','Bruto','5']],ctx)
  assert.deepEqual(none.issues,[]); assert.equal(none.rows[0].amount_min,undefined)
 })
+
+test('"Contrato Novo" (2tech Melhor Comissão) is the Novo type', () => {
+  const r = mapSmartCommercialRows([
+    ['Banco', 'Convênio', 'Produto', 'Tipo de Contrato', 'Prazo', 'À Vista'],
+    ['ICRED', 'INSS', 'INSS Normal', 'Contrato Novo', '108', '10,70'],
+  ], ctx)
+  assert.deepEqual(r.issues, [])
+  assert.equal(r.rows[0].contract_type_id, '00000000-0000-4000-8000-000000000001')
+})
