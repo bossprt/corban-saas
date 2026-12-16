@@ -1,4 +1,4 @@
--- Contract test for 20261216200000_add_commercial_condition_v1 (Incluir linha): admin adds a line to a draft with the
+-- Contract test for 20261216162353_add_commercial_condition_v1 (Incluir linha): admin adds a line to a draft with the
 -- company's à vista and tax; overlapping term ranges of the same type are refused; a published version and a bad term
 -- range are refused; supervisor and seller (agent) cannot add; a version of another company is not found.
 -- One transaction, rolled back.
