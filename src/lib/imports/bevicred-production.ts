@@ -40,8 +40,8 @@ export function bevicredStage(status: string): string {
 export const bevicredTableName = (s: string) => text(s).replace(/\s+(\d{1,3}\s+A\s+)?\d{1,3}\s*X$/i, '').trim()
 
 // "C6 BANK" and "C6 Bank", "BANCO DAYCOVAL" and "Daycoval": the same bank.
-// Bevicred calls Banco do Brasil "BB+" (owner, 16/12/2026): the bank's short names are the same bank.
-const BANK_ALIASES: Record<string, string> = { bb: 'do brasil', brasil: 'do brasil' }
+// Bevicred calls Banco do Brasil "BB MAIS" ("BB+" in the owner's words, 16/12/2026): the bank's short names are the same bank.
+const BANK_ALIASES: Record<string, string> = { bb: 'do brasil', 'bb mais': 'do brasil', brasil: 'do brasil' }
 const bankCore = (s: string) => {
   const core = normalize(s).replace(/\b(banco|bank|s\.?a\.?)\b/g, ' ').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
   return BANK_ALIASES[core] ?? core
