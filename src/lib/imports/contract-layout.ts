@@ -178,7 +178,8 @@ const HOPE_COLUMNS: Record<string, ContractField | 'ignore'> = {
 // The Efetiva Mais contract report (owner request 04/11/2026) is the same "BuscaContrato" export, for every bank the
 // promoter serves: "Banco" names the contract's bank and "Tabela" starts with the bank's table code ("831124 - GOV.
 // ACRE 5 DIG - AOL"), the name the company's Efetivamais tables carry.
-const EFETIVA_COLUMNS: Record<string, ContractField | 'ignore'> = { ...HOPE_COLUMNS, banco: 'lineBank' }
+// UsuarioDigitacaoBanco is the seller's login at the bank: Cadastros > Usuários nos bancos sets the seller (16/12/2026).
+const EFETIVA_COLUMNS: Record<string, ContractField | 'ignore'> = { ...HOPE_COLUMNS, banco: 'lineBank', usuariodigitacaobanco: 'bankLogin' }
 
 // Banco Valor commission report (PDF), owner request 03/11/2026. "Codigo" and "Contrato" carry the same number; the
 // commission columns belong to the receipt import.
@@ -323,7 +324,7 @@ const TYPE_KEYS: Record<string, string> = {
   refin: 'refinanciamento', refinanciamento: 'refinanciamento', 'refin normal': 'refinanciamento',
   compra: 'compra_de_divida', 'compra de divida': 'compra_de_divida', 'compra normal': 'compra_de_divida', 'compra divida': 'compra_de_divida',
   portabilidade: 'portabilidade', port: 'portabilidade',
-  'refin/portabilidade': 'refin_portabilidade', 'refin portabilidade': 'refin_portabilidade', 'refin de portabilidade': 'refin_portabilidade',
+  'refin/portabilidade': 'refin_portabilidade', 'refin portabilidade': 'refin_portabilidade', 'refin de portabilidade': 'refin_portabilidade', 'refin-portabilidade': 'refin_portabilidade', 'refin - portabilidade': 'refin_portabilidade', 'refin da portabilidade': 'refin_portabilidade',
   // Hope sells refin and portability together as "COMBO" tables.
   combo: 'refin_portabilidade', 'refin + portabilidade': 'refin_portabilidade', 'portabilidade + refin': 'refin_portabilidade', 'refin + port': 'refin_portabilidade',
 }

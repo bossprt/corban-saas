@@ -241,3 +241,13 @@ test('Efetiva Mais: the company promoter is the exact name, else the only "Efeti
   assert.ok(tableFitsLayout(efetiva, { bank_id: 'b', provider_name: 'Efetiva Kessy' }, new Set(['b']), 'x', 'Efetiva Kessy'))
   assert.ok(!tableFitsLayout(efetiva, { bank_id: 'b', provider_name: 'Efetiva Kessy' }, new Set(['b']), 'x', 'Efetivamais'))
 })
+
+test('Efetiva BuscaContrato: "Refin-Portabilidade" with a hyphen, and the bank login of UsuarioDigitacaoBanco', () => {
+  const efetiva = CONTRACT_LAYOUTS.find(l => l.key === 'efetivamais')!
+  const head = ['NumeroContrato', 'UsuarioDigitacaoBanco', 'NomeCliente', 'CpfCliente', 'Banco', 'Convenio', 'Tabela', 'TipoContrato', 'Prazo', 'ValorBruto', 'ValorLiquido', 'StatusProposta']
+  const { map, lines } = parseContractSheet([head, ['X1', '999', 'CLIENTE FICTICIO', CPF, 'ICRED', 'INSS', 'INSS Normal', 'Refin-Portabilidade', '108', '1000', '900', 'ANDAMENTO']], TODAY, efetiva)
+  assert.deepEqual(map.issues, [])
+  assert.deepEqual(lines[0].issues, [])
+  assert.equal(lines[0].typeKey, 'refin_portabilidade')
+  assert.equal(lines[0].bankLogin, '999')
+})
