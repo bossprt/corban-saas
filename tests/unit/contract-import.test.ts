@@ -168,7 +168,8 @@ test('PROSESP layout reads the WorkBank report: header under the title row, mone
   const prosesp = CONTRACT_LAYOUTS.find(l => l.key === 'prosesp')!
   const { map, lines } = parseContractSheet(prosespSheet(prosespRow()), TODAY, prosesp)
   assert.deepEqual(map.issues, [])
-  for (const c of ['BANCO', 'REPASSE', 'COMISSÃO', 'FÍSICO', 'DIGITADOR', 'AGENTE']) assert.ok(map.ignored.includes(c), c)
+  for (const c of ['BANCO', 'REPASSE', 'COMISSÃO', 'FÍSICO', 'AGENTE']) assert.ok(map.ignored.includes(c), c)
+  assert.ok(!map.ignored.includes('DIGITADOR'))
   const l = lines[0]
   assert.equal(l.line, 3)
   assert.deepEqual(l.issues, [])
@@ -182,6 +183,7 @@ test('PROSESP layout reads the WorkBank report: header under the title row, mone
   assert.equal(l.stage, 'paid')
   assert.equal(l.paidOn, '2026-09-22')
   assert.equal(l.seller, '')
+  assert.equal(l.bankLogin, '123@TESTE')
   assert.equal(l.note, '14462A')
   assert.equal(l.client.account, null)
   // Without the layout the report is refused (REPASSE and COMISSÃO look like money).

@@ -18,6 +18,8 @@ export type ContractField =
   | 'bankCode' | 'bankName' | 'branch' | 'account' | 'accountDigit' | 'accountType' | 'registration' | 'agency'
   // The contract's bank, on a layout whose lines name it (lineBank); bankName is the client's account bank.
   | 'lineBank'
+  // The seller's login at the bank (Usuários nos bancos): the import finds the seller by it when the line names none.
+  | 'bankLogin'
 
 export type ContractLayout = {
   key: string; label: string; bankName: string
@@ -59,12 +61,12 @@ const NASP_COLUMNS: Record<string, ContractField | 'ignore'> = {
 
 // The PROSESP report from WorkBank ("Gestão de Créditos", owner request 05/10/2026). A title row sits above the header.
 // "Operação" is the operation date: it is the only date in the report, so it stands for "Pago ao cliente em".
-// "Digitador" is a WorkBank login and "Agente" the company itself, not the team's seller: both are left out, and the
-// seller is set in the contract. "Proposta" is the ADE: the PROSESP commission report ("Acerto da Produção") names the
+// "Digitador" is a WorkBank login: when it is in Cadastros › Usuários nos bancos it sets the seller (15/12/2026),
+// otherwise the seller is set in the contract. "Agente" is the company itself and is left out. "Proposta" is the ADE: the PROSESP commission report ("Acerto da Produção") names the
 // contract by it (owner request 05/10/2026); "Contrato" goes to the note.
 const PROSESP_COLUMNS: Record<string, ContractField | 'ignore'> = {
   banco: 'ignore', operacao: 'paidOn', proposta: 'ade', contrato: 'note', produto: 'table', bruto: 'requested', liquido: 'released',
-  repasse: 'ignore', 'vr. parcela': 'installment', fisico: 'ignore', comissao: 'ignore', digitador: 'ignore', agente: 'ignore',
+  repasse: 'ignore', 'vr. parcela': 'installment', fisico: 'ignore', comissao: 'ignore', digitador: 'bankLogin', agente: 'ignore',
 }
 // WorkBank cuts the product name at 20 characters ("PREF. RIO BRANCO EFE").
 const PROSESP_TABLES: Record<string, string> = {
@@ -207,6 +209,7 @@ const ALIASES: Record<ContractField, string[]> = {
   stage: ['etapa', 'status', 'situacao', 'fase'],
   paidOn: ['pago ao cliente em', 'data pagamento', 'data de pagamento', 'pago em', 'data do pagamento', 'data da liberacao'],
   seller: ['vendedor', 'corretor', 'digitador', 'consultor', 'agente'],
+  bankLogin: ['usuario no banco', 'usuario do banco', 'login no banco', 'login do banco', 'usuario banco'],
   originBank: ['banco de origem', 'banco origem'],
   originContract: ['contrato de origem', 'contrato origem'],
   outstanding: ['saldo devedor', 'saldo'],
@@ -297,7 +300,7 @@ export const FIELD_LABEL: Record<ContractField, string> = {
   phone: 'Telefone', email: 'E-mail', note: 'Observação', agreement: 'Convênio', category: 'Categoria',
   birthDate: 'Data de nascimento', gender: 'Sexo', maritalStatus: 'Estado civil', birthplace: 'Naturalidade', motherName: 'Nome da mãe',
   fatherName: 'Nome do pai', rgNumber: 'RG', rgIssuer: 'Órgão emissor do RG', rgState: 'UF do RG', rgIssuedOn: 'Data de expedição do RG',
-  lineBank: 'Banco', whatsapp: 'WhatsApp', zip: 'CEP', street: 'Logradouro', number: 'Número', complement: 'Complemento', district: 'Bairro', city: 'Cidade',
+  lineBank: 'Banco', bankLogin: 'Usuário no banco', whatsapp: 'WhatsApp', zip: 'CEP', street: 'Logradouro', number: 'Número', complement: 'Complemento', district: 'Bairro', city: 'Cidade',
   state: 'UF', bankCode: 'Código do banco', bankName: 'Banco', branch: 'Agência', account: 'Conta', accountDigit: 'Dígito da conta',
   accountType: 'Tipo de conta', registration: 'Matrícula', agency: 'Órgão / secretaria',
 }
@@ -348,7 +351,7 @@ export type ContractLine = {
   cpf: string; name: string; table: string; term: number | null
   released: string | null; requested: string | null; installment: string | null; outstanding: string | null
   ade: string; typeKey: string | null; stage: string | null; stageRaw: string; paidOn: string | null
-  seller: string; lineBank: string; originBank: string; originContract: string; phone: string; email: string; note: string
+  seller: string; bankLogin: string; lineBank: string; originBank: string; originContract: string; phone: string; email: string; note: string
   client: ClientExtra
   issues: LineIssue[]
   warnings: string[]
@@ -500,7 +503,7 @@ export function parseContractLine(row: string[], columns: Columns, line: number,
   if (!validEmail) warnings.push('E-mail inválido: não gravado na ficha')
   return {
     line, cpf, name: get('name'), table, term, released, requested, installment, outstanding,
-    ade: get('ade'), typeKey, stage, stageRaw: get('stage'), paidOn, seller: get('seller'), lineBank: get('lineBank'), originBank: get('originBank'), originContract: get('originContract'),
+    ade: get('ade'), typeKey, stage, stageRaw: get('stage'), paidOn, seller: get('seller'), bankLogin: get('bankLogin'), lineBank: get('lineBank'), originBank: get('originBank'), originContract: get('originContract'),
     phone: get('phone'), email: validEmail ? email : '', note: get('note').slice(0, 500),
     client: clientExtra(get, today, warnings), issues, warnings,
   }
