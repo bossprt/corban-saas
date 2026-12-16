@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { CONTRACT_LAYOUTS, mapContractHeader, matchTable, parseContractLine, parseContractSheet } from '../../src/lib/imports/contract-layout'
+import { CONTRACT_LAYOUTS, mapContractHeader, matchTable, parseContractLine, parseContractSheet, resolveProvider, tableFitsLayout } from '../../src/lib/imports/contract-layout'
 import { csvRows } from '../../src/lib/imports/csv'
 
 // A valid CPF built for tests (no real person): 529.982.247-25.
@@ -231,4 +231,13 @@ test('PROSESP: Rio Branco aposentados use the Efetivo table (owner, 20/10/2026)'
   const prosesp = CONTRACT_LAYOUTS.find(l => l.key === 'prosesp')!
   const { lines } = parseContractSheet(prosespSheet(prosespRow({ PRODUTO: 'PREF. RIO BRANCO APO' })), TODAY, prosesp)
   assert.equal(lines[0].table, 'PROSESP - Pref. Rio Branco - Efetivo')
+})
+
+test('Efetiva Mais: the company promoter is the exact name, else the only "Efetiva ..." one (MAIS VALOR, 16/12/2026)', () => {
+  assert.equal(resolveProvider('Efetivamais', ['Efetiva Kessy']), 'Efetiva Kessy')
+  assert.equal(resolveProvider('Efetivamais', ['Efetiva Kessy', 'Efetivamais']), 'Efetivamais')
+  assert.equal(resolveProvider('Efetivamais', ['Efetiva Kessy', 'Efetiva Norte']), null)
+  const efetiva = CONTRACT_LAYOUTS.find(l => l.key === 'efetivamais')!
+  assert.ok(tableFitsLayout(efetiva, { bank_id: 'b', provider_name: 'Efetiva Kessy' }, new Set(['b']), 'x', 'Efetiva Kessy'))
+  assert.ok(!tableFitsLayout(efetiva, { bank_id: 'b', provider_name: 'Efetiva Kessy' }, new Set(['b']), 'x', 'Efetivamais'))
 })

@@ -13,6 +13,11 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ---
 
+## Layout Efetiva Mais para a MAIS VALOR (16/12/2026)
+
+### Alterado
+- Importar contratos: o layout Efetiva Mais aparece também quando a promotora está cadastrada com outro nome que começa com "Efetiva" (MAIS VALOR: "Efetiva Kessy") e usa só as tabelas dessa promotora. Com o nome exato "Efetivamais" cadastrado, vale ele; com duas "Efetiva ..." e nenhuma exata, o layout não aparece (nunca mistura promotoras).
+
 ## Importar tabelas: "Contrato Novo" (16/12/2026)
 
 ### Corrigido

@@ -15,7 +15,7 @@ import { valorSheet } from '@/lib/imports/valor-portal'
 import { fetchValorProduction } from '@/lib/valor-portal.server'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import {
-  CONTRACT_LAYOUTS, MAX_CONTRACT_LINES, matchTable, matchTableByCode, normalize, parseContractSheet, tableFitsLayout,
+  CONTRACT_LAYOUTS, MAX_CONTRACT_LINES, matchTable, matchTableByCode, normalize, parseContractSheet, resolveProvider, tableFitsLayout,
   type ContractLine, type HeaderIssue, type LineIssue,
 } from '@/lib/imports/contract-layout'
 import { addDaysISO, todaySP } from '@/lib/dates'
@@ -206,9 +206,13 @@ export async function resolveContracts(ctx: Ctx, formData: FormData): Promise<{ 
   const keyOfBank = (b: Bank) => (b.tech_key ?? b.name).toLowerCase()
 
   type CatRow = { version_id: string; table_name: string; bank_id: string; provider_name: string | null; contract_type_id: string | null }
+  // A promoter layout uses the company's own name for that promoter ("Efetiva Kessy" for Efetiva Mais).
+  const providerName = layout.provider
+    ? resolveProvider(layout.provider, (((await supabase.from('organization_providers').select('name').eq('is_active', true)).data ?? []) as { name: string }[]).map(p => p.name)) ?? layout.provider
+    : undefined
   const tables = new Map<string, { versionId: string; name: string; types: string[]; bankId: string }>()
   for (const r of (catalog ?? []) as CatRow[]) {
-    if (!tableFitsLayout(layout, r, bankIdSet, bank.id)) continue
+    if (!tableFitsLayout(layout, r, bankIdSet, bank.id, providerName)) continue
     const t = tables.get(r.version_id) ?? { versionId: r.version_id, name: r.table_name, types: [], bankId: r.bank_id }
     if (r.contract_type_id && !t.types.includes(r.contract_type_id)) t.types.push(r.contract_type_id)
     tables.set(r.version_id, t)
@@ -418,7 +422,7 @@ export async function resolveContracts(ctx: Ctx, formData: FormData): Promise<{ 
       const pool = layout.provider ? tableList.filter(t => lineBanks.some(b => b.id === t.bankId)) : tableList
       let t = matchTable(line.table, pool)
       if (layout.provider && t === 'none') t = matchTableByCode(line.table, pool)
-      const where = layout.provider ? `${lineBanks[0].name} (${layout.provider})` : bank.name
+      const where = layout.provider ? `${lineBanks[0].name} (${providerName})` : bank.name
       if (layout.provider && line.ade) { const hit = knownIn(line.ade, lineBanks); if (hit) r.existingId = hit.proposal_id }
       if (t === 'none') messages.push(`Tabela "${line.table}" não encontrada no ${where}`)
       else if (t === 'ambiguous') messages.push(`Tabela "${line.table}" bate com mais de uma tabela do ${where}`)
