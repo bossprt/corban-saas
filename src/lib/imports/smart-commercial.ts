@@ -247,6 +247,15 @@ export function mapSmartCommercialRows(
   else if(c.kind==='slot')slotCols.push({value:i,slot:c.slot,component:c.component,header:rawHead[i]})
   else issues.push({line:1,code:'unknown_group_column',detail:rawHead[i].slice(0,60)})
  }
+ // A base per commission type ("Base Cálculo À Vista", "Base Cálculo Bônus"... in the 2tech Melhor Comissão, 16/12/2026):
+ // each type uses its own line's base (Novo on the net amount, Refin on the gross), over the single base column or the screen's.
+ const componentBase=new Map<string,number>()
+ for(let i=0;i<head.length;i++){
+  const m=/^base_(?:de_)?calculo_(.+)$/.exec(head[i]??'')
+  if(!m||i===col.base)continue
+  const comp=ctx.components.find(c=>[...(componentAliases[c.tech_key]??[]),n(c.name)].includes(m[1]))
+  if(comp&&!componentBase.has(comp.id))componentBase.set(comp.id,i)
+ }
 
  // Repasse N: each slot must be mapped to a group (or explicitly ignored) by the person importing.
  const repassMap=ctx.repassMap??{}
@@ -274,7 +283,7 @@ export function mapSmartCommercialRows(
   if(MONEY_WORDS.test(h))issues.push({line:1,code:'unrecognized_commission_column',detail:rawHead[i].slice(0,60)})
  }
  // The base (gross or net amount) decides the money: a file without it needs the person importing to choose one.
- if(col.base===undefined&&!ctx.defaultBase)issues.push({line:1,code:'calculation_base_required'})
+ if(col.base===undefined&&componentBase.size===0&&!ctx.defaultBase)issues.push({line:1,code:'calculation_base_required'})
  if(issues.some(x=>x.line===1&&x.code!=='generic_repass_requires_mapping'&&x.code!=='calculation_base_required')){
   return {rows:[],issues,summary:{sourceRows,expandedRows:0,tables:[],components:[],hasDeferred:false,hasPlastic:false,hasBonus:false,hasGenericRepasseColumns:genericRepasse,genericRepasseSlots}}
  }
@@ -346,7 +355,11 @@ export function mapSmartCommercialRows(
    if(Number(value)===0)continue
    const unit=unitFor(cc.header,cc.unit===undefined?'':cell(r,cc.unit),fixed)
    if(unit==='percentage'&&Number(value)>100){issues.push({line,code:'component_percentage_over_100',detail:cc.component.name});return}
-   comps.push({component_type_id:cc.component.id,value_kind:unit,received_value:value,source:'import',calculation_base:rowBase})
+   const ownRaw=componentBase.has(cc.component.id)?cell(r,componentBase.get(cc.component.id)!):''
+   const base=ownRaw?parseCalculationBase(ownRaw):rowBase
+   if(ownRaw&&!base){issues.push({line,code:'invalid_calculation_base',detail:ownRaw.slice(0,20)});return}
+   if(!base&&componentBase.has(cc.component.id)){issues.push({line,code:'missing_calculation_base'});return}
+   comps.push({component_type_id:cc.component.id,value_kind:unit,received_value:value,source:'import',calculation_base:base})
   }
 
   // Empty or zero = the type does not apply to the group on this line.

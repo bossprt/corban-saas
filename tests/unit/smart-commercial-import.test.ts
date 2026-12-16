@@ -91,3 +91,16 @@ test('"Contrato Novo" (2tech Melhor Comissão) is the Novo type', () => {
   assert.deepEqual(r.issues, [])
   assert.equal(r.rows[0].contract_type_id, '00000000-0000-4000-8000-000000000001')
 })
+
+test('a base per commission type ("Base Cálculo À Vista", 2tech) is read per line, without asking on screen', () => {
+  const { defaultBase: _drop, ...noDefault } = ctx
+  void _drop
+  const r = mapSmartCommercialRows([
+    ['Banco', 'Convênio', 'Produto', 'Tipo de Contrato', 'Prazo', 'Base Cálculo À Vista', 'Base Cálculo Diferido', 'À Vista', 'Diferido'],
+    ['ICRED', 'INSS', 'INSS Normal', 'Contrato Novo', '108', 'LÍQUIDO', 'LÍQUIDO', '10,70', '0,00'],
+    ['ICRED', 'INSS', 'INSS REFIN PORTAB', 'Refin/Portabilidade', '108', 'BRUTO', 'BRUTO', '4,70', '0,00'],
+  ], noDefault)
+  assert.deepEqual(r.issues, [])
+  assert.equal(r.rows[0].components[0].calculation_base, 'LÍQUIDO')
+  assert.equal(r.rows[1].components[0].calculation_base, 'BRUTO')
+})

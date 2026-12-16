@@ -17,6 +17,7 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ### Corrigido
 - Importar tabelas recusava o relatório Melhor Comissão da 2tech (ICRED/INSS): o tipo "Contrato Novo" não era reconhecido como Novo. Agora é (também "Novo Contrato" e "Refin da Portabilidade").
+- A base de cálculo por tipo de comissão ("Base Cálculo À Vista", "Base Cálculo Bônus", "Base Cálculo Diferido") é lida linha a linha: Novo em líquido e Refin em bruto no mesmo arquivo, sem escolher uma base única na tela.
 
 ## Usuários nos bancos (15/12/2026)
 
