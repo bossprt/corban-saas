@@ -39,6 +39,18 @@ export type ContractLayout = {
   provider?: string
 }
 
+// The company's promoter for a promoter layout: the one with the layout's name; otherwise the only one whose name starts
+// with the layout's first word (MAIS VALOR registered Efetiva Mais as "Efetiva Kessy", 16/12/2026). Two candidates and
+// no exact name: none, so two promoters' tables are never mixed (ADR-0067).
+export const resolveProvider = (layoutProvider: string, providers: string[]): string | null => {
+  const want = normalize(layoutProvider)
+  const exact = providers.find(p => normalize(p) === want)
+  if (exact) return exact
+  const word = want.match(/^efetiva/)?.[0]
+  const near = word ? providers.filter(p => new RegExp(`^${word}\\b`).test(normalize(p))) : []
+  return near.length === 1 ? near[0] : null
+}
+
 // The NASP contract export ("contratos pagos"), as the bank sends it (owner request 03/10/2026).
 const NASP_COLUMNS: Record<string, ContractField | 'ignore'> = {
   // "Tipo" (emprestimo) stays a type column after "Operação" (novo, refin): the first non-empty one wins, and the
@@ -166,7 +178,8 @@ const HOPE_COLUMNS: Record<string, ContractField | 'ignore'> = {
 // The Efetiva Mais contract report (owner request 04/11/2026) is the same "BuscaContrato" export, for every bank the
 // promoter serves: "Banco" names the contract's bank and "Tabela" starts with the bank's table code ("831124 - GOV.
 // ACRE 5 DIG - AOL"), the name the company's Efetivamais tables carry.
-const EFETIVA_COLUMNS: Record<string, ContractField | 'ignore'> = { ...HOPE_COLUMNS, banco: 'lineBank' }
+// UsuarioDigitacaoBanco is the seller's login at the bank: Cadastros > Usuários nos bancos sets the seller (16/12/2026).
+const EFETIVA_COLUMNS: Record<string, ContractField | 'ignore'> = { ...HOPE_COLUMNS, banco: 'lineBank', usuariodigitacaobanco: 'bankLogin' }
 
 // Banco Valor commission report (PDF), owner request 03/11/2026. "Codigo" and "Contrato" carry the same number; the
 // commission columns belong to the receipt import.
@@ -191,7 +204,7 @@ export const CONTRACT_LAYOUTS: ContractLayout[] = [
 // The Valor portal layout only when the company has the bank and a portal login.
 export const layoutsFor = (bankNames: string[], bevicred: boolean, providers: string[] = [], valorPortal = false) =>
   CONTRACT_LAYOUTS.filter(l => (l.api === 'bevicred' ? bevicred : l.api === 'valor' ? valorPortal && bankNames.includes(l.bankName)
-    : l.provider ? providers.some(p => normalize(p) === normalize(l.provider!)) : bankNames.includes(l.bankName)))
+    : l.provider ? resolveProvider(l.provider, providers) !== null : bankNames.includes(l.bankName)))
 export const MAX_CONTRACT_LINES = 500
 
 // Header aliases, compared after normalize(). When several columns feed one field (Telefone and Celular), the first
@@ -311,7 +324,7 @@ const TYPE_KEYS: Record<string, string> = {
   refin: 'refinanciamento', refinanciamento: 'refinanciamento', 'refin normal': 'refinanciamento',
   compra: 'compra_de_divida', 'compra de divida': 'compra_de_divida', 'compra normal': 'compra_de_divida', 'compra divida': 'compra_de_divida',
   portabilidade: 'portabilidade', port: 'portabilidade',
-  'refin/portabilidade': 'refin_portabilidade', 'refin portabilidade': 'refin_portabilidade', 'refin de portabilidade': 'refin_portabilidade',
+  'refin/portabilidade': 'refin_portabilidade', 'refin portabilidade': 'refin_portabilidade', 'refin de portabilidade': 'refin_portabilidade', 'refin-portabilidade': 'refin_portabilidade', 'refin - portabilidade': 'refin_portabilidade', 'refin da portabilidade': 'refin_portabilidade',
   // Hope sells refin and portability together as "COMBO" tables.
   combo: 'refin_portabilidade', 'refin + portabilidade': 'refin_portabilidade', 'portabilidade + refin': 'refin_portabilidade', 'refin + port': 'refin_portabilidade',
 }
@@ -539,8 +552,8 @@ export const BEVICRED_PROVIDER = 'Bevicred'
 // tables; a promoter layout (Efetiva Mais) and the Bevicred search take the tables of the line's banks under that
 // promoter only, since the same bank under another promoter has its own commission (and often the same bank code).
 export function tableFitsLayout(layout: Pick<ContractLayout, 'api' | 'provider'>, row: { bank_id: string; provider_name: string | null },
-  bankIds: Set<string>, layoutBankId: string): boolean {
-  const provider = layout.api === 'bevicred' ? BEVICRED_PROVIDER : layout.api ? undefined : layout.provider
+  bankIds: Set<string>, layoutBankId: string, providerName?: string): boolean {
+  const provider = layout.api === 'bevicred' ? BEVICRED_PROVIDER : layout.api ? undefined : providerName ?? layout.provider
   if (!provider) return row.bank_id === layoutBankId
   return bankIds.has(row.bank_id) && normalize(row.provider_name ?? '') === normalize(provider)
 }

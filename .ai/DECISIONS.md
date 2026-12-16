@@ -591,6 +591,8 @@
 - **Decisão do dono:** a Smart importa os contratos da Efetiva Mais pelo relatório BuscaContrato; contrato que já está na base antiga (comissão já paga) não é cadastrado; Hope usa a mesma regra de situação.
 - **Decisão técnica:** a contract layout may name a `provider`: each line's bank comes from its own column ("Banco", field `lineBank`) and only the company's tables whose route has that provider are matched, by name and then by the leading table code, because the same bank code exists under another promoter with another commission. The ADE counts as known only in the line's bank. The stage comes from "StatusProposta" (PAGO, ANDAMENTO, CANCELADO); "StatusBancoCliente" is not a stage. A paid date is kept only on a paid line, for every layout. File and PDF lines whose number is in `legacy_contracts` (ade or contract_number) are skipped as already paid, so their commission is never calculated twice. The layout shows only to companies with that provider; the Corban template download is hidden for it.
 
+- **Complemento (16/12/2026, pedido do dono "Libera layout da efetiva para mais valor"):** the company's promoter for the layout is the one with the exact name, otherwise the only one whose name starts with "Efetiva" (`resolveProvider`); two candidates and no exact name show no layout, so two promoters' tables are never mixed.
+
 ## ADR-0068 - Statement reconciliation can be undone without deleting history
 - **Data:** 04/11/2026 - **Status:** aceita (decisão do dono).
 - **Decisão do dono:** no Extrato bancário, uma conciliação errada pode ser desfeita (com motivo) e uma linha ignorada volta para a conciliar.

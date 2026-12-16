@@ -65,7 +65,9 @@ test('import layouts: only the banks the company has, Bevicred only with a crede
   assert.deepEqual(keys(['C6 Bank'], false), [])
   assert.deepEqual(keys(['NASP', 'Hope', 'Valor Financiamento'], false), ['nasp', 'hope', 'valor'])
   assert.deepEqual(layoutsFor(['Daycoval'], true, ['Bevicred', 'Efetivamais']).map(l => l.key), ['efetivamais', 'bevicred'])
-  assert.deepEqual(layoutsFor(['Daycoval'], false, ['Efetiva Kessy']).map(l => l.key), [])
+  assert.deepEqual(layoutsFor(['Daycoval'], false, ['Efetiva Kessy']).map(l => l.key), ['efetivamais'])
+  assert.deepEqual(layoutsFor(['Daycoval'], false, ['Efetiva Kessy', 'Efetiva Norte']).map(l => l.key), [])
+  assert.deepEqual(layoutsFor(['Daycoval'], false, ['Efetivo Promotora']).map(l => l.key), [])
 })
 
 test('Bevicred search offers only the Bevicred tables of the line banks (owner, 03/12/2026)', () => {
