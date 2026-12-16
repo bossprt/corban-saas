@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { CircleDollarSign, CopyPlus, Search } from 'lucide-react'
+import { CircleDollarSign, CopyPlus, Plus, Search } from 'lucide-react'
 import { Badge, Card, CardHeader, PageHeader } from '@/components/ui'
 import { SubmitButton } from '@/components/SubmitButton'
 import { requireAppContext } from '@/lib/appContext'
@@ -8,7 +8,7 @@ import { atLeast, canViewCommission } from '@/lib/rbac'
 import { isUuid } from '@/lib/team'
 import { decimalBr, groupPayout, PAGE_SIZES, pageSize, termText, valueText, VERSION_STATUS, type GroupRuleItem } from '@/lib/commission/tableValues'
 import { fetchAll } from '@/lib/fetchAll'
-import { cloneVersion, publishVersion, renameTable, setTableBankCode, setTableFormalization, setTablesStatus } from '../actions'
+import { addLine, cloneVersion, publishVersion, renameTable, setTableBankCode, setTableFormalization, setTablesStatus } from '../actions'
 import { NewSearchLink } from '../NewSearchLink'
 
 type SP = Record<string, string | string[] | undefined>
@@ -29,14 +29,18 @@ export default async function TablePage({ params, searchParams }: { params: Prom
   const seeCommission = canViewCommission(membership.role)
   const sp = await searchParams
 
-  const [{ data: table }, { data: versions }, { data: types }, { data: components }, { data: groups }, { data: rules }] = await Promise.all([
+  const [{ data: table }, { data: versions }, { data: types }, { data: components }, { data: groups }, { data: rules }, { data: typeSettings }] = await Promise.all([
     supabase.from('product_tables').select('id,route_id,code,name,status,formalization,bank_table_code').eq('id', id).maybeSingle(),
     supabase.from('product_table_versions').select('id,version,status,effective_from,effective_until,published_at,created_at').eq('product_table_id', id).order('version', { ascending: false }),
-    supabase.from('contract_types').select('id,name'),
+    supabase.from('contract_types').select('id,name,is_active'),
     supabase.from('commission_component_types').select('id,tech_key,name,sort_order').eq('is_active', true).order('sort_order'),
     supabase.from('commission_groups').select('id,name,is_active').order('sort_order').order('name'),
     supabase.from('commission_group_rules').select('id,group_id,version,own_production').order('version', { ascending: false }),
+    supabase.from('organization_contract_type_settings').select('contract_type_id,is_enabled'),
   ])
+  // The types a new line may use: active and not switched off by the company.
+  const offTypes = new Set((typeSettings ?? []).filter(t => t.is_enabled === false).map(t => t.contract_type_id))
+  const lineTypes = (types ?? []).filter(t => t.is_active && !offTypes.has(t.id))
   if (!table) notFound()
   const { data: route } = await supabase.from('organization_product_routes').select('org_bank_id,org_agreement_id,org_provider_id,production_origin').eq('id', table.route_id).maybeSingle()
   const [{ data: bank }, { data: agreement }, { data: provider }] = await Promise.all([
@@ -177,6 +181,31 @@ export default async function TablePage({ params, searchParams }: { params: Prom
           {views.map(x => <Link key={x.key} href={qs({ ver: x.key, p: 1 })} role="tab" aria-selected={view === x.key}
             className={`rounded-full border px-3 py-1 text-[13px] ${view === x.key ? 'border-brand bg-brand text-white' : 'border-line text-ink-soft hover:bg-surface-muted'}`}>{x.label}</Link>)}
         </div>
+        {selected?.status === 'draft' && canEdit && (
+          <form action={addLine} className="mx-5 mt-3 rounded-[10px] border border-line bg-surface-muted/50 p-4">
+            <input type="hidden" name="table_id" value={id} /><input type="hidden" name="version_id" value={selected.id} />
+            {upfront && <input type="hidden" name="upfront_id" value={upfront.id} />}
+            <p className="mb-3 flex items-center gap-1.5 text-sm font-semibold text-ink"><Plus size={15} aria-hidden />Incluir linha</p>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <label className={lbl}>Tipo de contrato<select required name="contract_type_id" defaultValue="" className="field mt-1.5"><option value="" disabled>Escolha</option>{lineTypes.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+              <div className="grid grid-cols-2 gap-2">
+                <label className={lbl}>Prazo de<input required name="term_min" inputMode="numeric" placeholder="1" className="field mt-1.5" /></label>
+                <label className={lbl}>Prazo até<input name="term_max" inputMode="numeric" placeholder="108" className="field mt-1.5" /></label>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <label className={lbl}>Valor de <span className="font-normal text-muted">(opcional)</span><input name="amount_min" inputMode="decimal" placeholder="R$" className="field mt-1.5" /></label>
+                <label className={lbl}>Valor até <span className="font-normal text-muted">(opcional)</span><input name="amount_max" inputMode="decimal" placeholder="R$" className="field mt-1.5" /></label>
+              </div>
+              <label className={lbl}>Base de cálculo<select name="calculation_base" defaultValue="" className="field mt-1.5"><option value="">Escolha</option><option value="BRUTO">Bruto (valor do contrato)</option><option value="LÍQUIDO">Líquido (valor liberado)</option></select></label>
+              <label className={lbl}>À vista da empresa<input name="upfront" inputMode="decimal" placeholder="3,50%" className="field mt-1.5" /></label>
+              <label className={lbl}>Imposto % <span className="font-normal text-muted">(opcional)</span><input name="tax_pct" inputMode="decimal" placeholder="vazio = não paga" className="field mt-1.5" /></label>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <SubmitButton className="h-10 rounded-[10px] bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-strong" pendingText="Incluindo...">Incluir linha</SubmitButton>
+              <span className="text-xs text-muted">Bônus, diferido e valor de cada grupo: depois, no botão Alterar comissão da linha.</span>
+            </div>
+          </form>
+        )}
         {view !== 'empresa' && <p className="px-5 pt-2 text-xs text-muted">Valor de cada grupo = a coluna de referência do grupo × o “% distribuído” dele (Cadastros › Grupos de vendedores), igual ao cálculo da proposta.</p>}
         <form className="flex flex-wrap items-end gap-2 px-5 pt-3">
           {selected && <input type="hidden" name="v" value={selected.id} />}<input type="hidden" name="ver" value={view} /><input type="hidden" name="n" value={size} />

@@ -8,6 +8,7 @@ import { classifyDbFeedback, feedbackUrl, type FeedbackCode } from '@/lib/feedba
 import { parseValueInput } from '@/lib/commission/tableValues'
 import { normalizePct } from '@/lib/commission/groupRule'
 import { isUuid } from '@/lib/team'
+import { parseMoneyInput } from '@/lib/money-input'
 
 const LIST = '/app/comercial/tabelas'
 const text = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
@@ -117,6 +118,42 @@ export async function setTablesStatus(f: FormData) {
   if (error) return go(list, classifyDbFeedback(error))
   if (!data?.length) return go(list, 'erro:requisicao_invalida')
   return go(list, status === 'archived' ? 'ok:tabelas_desativadas' : 'ok:tabelas_reativadas')
+}
+
+// + Add one commission line to a draft (owner 16/12/2026): a table made by hand starts empty. Type, term range, optional
+// amount range, the company's à vista with its base, and the tax; bonus, deferred and groups go on "Alterar comissão".
+export async function addLine(f: FormData) {
+  const id = text(f, 'table_id'), version = text(f, 'version_id'), type = text(f, 'contract_type_id'), upfront = text(f, 'upfront_id')
+  if (!isUuid(id) || !isUuid(version)) return go(LIST, 'erro:requisicao_invalida')
+  const back = `${tablePage(id, version)}#comissao`
+  const ctx = await manager(); if (!ctx) return go(back, 'erro:sem_permissao')
+  if (!isUuid(type)) return go(back, 'erro:linha_sem_tipo')
+  const tMin = Number(text(f, 'term_min')), tMax = Number(text(f, 'term_max') || text(f, 'term_min'))
+  if (!Number.isInteger(tMin) || !Number.isInteger(tMax) || tMin < 1 || tMax > 600 || tMin > tMax) return go(back, 'erro:linha_prazo_invalido')
+  const aMin = parseMoneyInput(text(f, 'amount_min')), aMax = parseMoneyInput(text(f, 'amount_max'))
+  if (aMin === 'invalid' || aMax === 'invalid' || (aMin === null) !== (aMax === null) || (aMin !== null && aMax !== null && Number(aMin) > Number(aMax))) return go(back, 'erro:linha_faixa_valor_invalida')
+  const base = text(f, 'calculation_base') || null
+  const taxRaw = text(f, 'tax_pct').replace(/%$/, '').trim()
+  const tax = taxRaw === '' ? '' : normalizePct(taxRaw)
+  if (tax === null) return go(back, 'erro:linha_imposto_invalido')
+  const parsed = parseValueInput(text(f, 'upfront'))
+  if (parsed === null) return go(back, 'erro:linha_valor_invalido')
+  const components = parsed !== 'empty' && Number(parsed.value) > 0 && isUuid(upfront)
+    ? [{ component_type_id: upfront, value_kind: parsed.kind, received_value: parsed.value, calculation_base: base, source: 'manual' }] : []
+  if (!base && components.some(c => c.value_kind === 'percentage')) return go(back, 'erro:linha_sem_base')
+  const { error } = await ctx.supabase.rpc('add_commercial_condition', {
+    p_version: version, p_contract_type: type, p_term_min: tMin, p_term_max: tMax, p_amount_min: aMin, p_amount_max: aMax, p_components: components, p_tax_pct: tax,
+  })
+  if (error) {
+    const m = error.message ?? ''
+    return go(back, error.code === '23P01' || /no_overlapping/.test(m) ? 'erro:linha_sobreposta'
+      : /version_not_draft/.test(m) ? 'erro:vigencia_publicada_imutavel'
+      : /invalid_term_range/.test(m) ? 'erro:linha_prazo_invalido'
+      : /invalid_amount_range/.test(m) ? 'erro:linha_faixa_valor_invalida'
+      : /invalid_components|invalid_tax_pct/.test(m) ? 'erro:linha_valor_invalido'
+      : classifyDbFeedback(error))
+  }
+  return go(back, 'ok:linha_incluida')
 }
 
 // $ Save what the company receives and what each group gets on one draft line (one database call, all or nothing).
