@@ -1,29 +1,35 @@
 'use client'
 
-import { useActionState, type ReactNode } from 'react'
+import { useActionState, useState, type ReactNode } from 'react'
 import { SubmitButton } from '@/components/SubmitButton'
 import { createEntry, type NewEntryState } from './actions'
 
 const label = 'text-[13px] font-medium text-ink-soft'
 
 // New payable/receivable. A refusal keeps what was typed (the form is mounted again with the values sent) and says why.
-export function NewEntryForm({ back, today, defaultBank, accountOptions, bankOptions, branches }:
-  { back: string; today: string; defaultBank: string; accountOptions: ReactNode; bankOptions: ReactNode; branches: { id: string; name: string }[] }) {
+export function NewEntryForm({ orgId, outsideIds, suppliers, back, today, defaultBank, accountOptions, bankOptions, branches }:
+  { orgId: string; outsideIds: string[]; suppliers: string[]; back: string; today: string; defaultBank: string; accountOptions: ReactNode; bankOptions: ReactNode; branches: { id: string; name: string }[] }) {
   const [state, action] = useActionState<NewEntryState, FormData>(createEntry, { message: null, values: {}, nonce: 0 })
   const v = (k: string, d = '') => state.values[k] ?? d
   const sent = state.nonce > 0
+  const [selected, setSelected] = useState('')
+  const outside = outsideIds.includes(selected)
   return (
     <form key={state.nonce} action={action} className="grid gap-4 px-5 pb-5 sm:grid-cols-3">
+      <input type="hidden" name="organization" value={orgId} />
       <input type="hidden" name="return_to" value={back} />
       {state.message && <p role="alert" className="rounded-lg bg-[#FDF3DC] px-3 py-2 text-sm text-[#92400E] sm:col-span-3">{state.message}</p>}
       <label className={label}>Tipo<select name="direction" defaultValue={v('direction', 'out')} className="field mt-1.5"><option value="out">A pagar (saída)</option><option value="in">A receber (entrada)</option></select></label>
       <label className={label}>Valor (R$)<input name="amount" required inputMode="decimal" placeholder="1.234,56" defaultValue={v('amount')} className="field mt-1.5" /></label>
       <label className={label}>Vencimento<input type="date" name="due_on" required defaultValue={v('due_on', today)} className="field mt-1.5" /></label>
       <label className={label}>Descrição<input name="description" required minLength={3} maxLength={200} defaultValue={v('description')} className="field mt-1.5" /></label>
-      <label className={label}>Fornecedor ou cliente<input name="counterpart" maxLength={120} defaultValue={v('counterpart')} className="field mt-1.5" /></label>
+      <label className={label}>Fornecedor ou cliente<input list="supplier-names" name="counterpart" maxLength={120} defaultValue={v('counterpart')} className="field mt-1.5" /></label>
+      <datalist id="supplier-names">{suppliers.map((name, i) => <option key={i} value={name} />)}</datalist>
       <label className={label}>Conta do plano
-        <select name="account_id" required defaultValue={v('account_id')} className="field mt-1.5"><option value="" disabled>Escolha</option>{accountOptions}</select>
+        <select name="account_id" required onChange={e => setSelected(e.target.value)} defaultValue={v('account_id')} className="field mt-1.5"><option value="" disabled>Escolha</option>{accountOptions}</select>
       </label>
+      {outside && <p role="status" className="rounded-lg border border-line p-3 text-sm sm:col-span-3">Fora da DRE. A baixa movimenta o saldo bancário. Confira se o Pix já foi registrado antes de salvar.</p>}
+      {!outsideIds.length && <a href="/app/financeiro/empresa/plano" className="text-sm text-brand underline sm:col-span-3">Ativar contas pessoais, investimentos e folha detalhada</a>}
       <label className="flex items-center gap-2 text-sm text-ink-soft sm:col-span-2"><input type="checkbox" name="settled" defaultChecked={v('settled') === 'on'} className="size-4 accent-[var(--brand)]" />Já foi pago ou recebido (baixa na data do vencimento)</label>
       <label className={label}>Conta bancária <span className="font-normal text-muted">(se já pago)</span><select name="bank_account_id" defaultValue={sent ? v('bank_account_id') : defaultBank} className="field mt-1.5"><option value="">—</option>{bankOptions}</select></label>
       <details className="sm:col-span-3" open={sent && ((v('plan') !== '' && v('plan') !== 'once') || !!v('branch_id') || !!v('competence_on') || !!v('document'))}>

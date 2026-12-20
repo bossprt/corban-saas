@@ -1,3 +1,4 @@
+import { ManualEntry } from './ManualEntry'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Badge, Card, CardHeader, PageHeader } from '@/components/ui'
@@ -10,7 +11,7 @@ import { SubmitButton } from '@/components/SubmitButton'
 import { BankAccountSelect } from '@/components/BankAccountSelect'
 import { bankAccountChoice } from '@/lib/finBankAccounts'
 import { isPositiveAmount, sameAmount } from '@/lib/payout/pay-safety'
-import { addEntry, decideEntry, payNow, requestWithdrawal, setAccountModel } from '../actions'
+import { decideEntry, payNow, requestWithdrawal, setAccountModel } from '../actions'
 import { PayoutRows, type PayoutRow } from '../PayoutRows'
 import { PayoutBreakdown } from '../PayoutBreakdown'
 import type { Breakdown } from '@/lib/payout/batches'
@@ -22,16 +23,17 @@ const label = 'text-[13px] font-medium text-ink-soft'
 const todayIso = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
 
 // One person's current account: every movement, statements and withdrawals, and the forms finance or the person may use.
-export default async function PayoutAccountPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function PayoutAccountPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ lancar?: string }> }) {
   const { id } = await params
+  const { lancar } = await searchParams
   if (!isUuid(id)) notFound()
   const { supabase, organization, access, membership } = await requireAppContext()
   const { data: summaryRows } = await supabase.rpc('payout_account_summaries', { p_org: organization.id })
   const account = ((summaryRows ?? []) as Summary[]).find(s => s.account_id === id)
   if (!account) notFound()
   const [{ data: entryRows }, { data: payoutRows }] = await Promise.all([
-    supabase.from('payout_entries').select('id,kind,amount,effective_on,description,status,proposal_id,beneficiary_role,created_at,decision_note,statement_id,payout_id').eq('account_id', id).order('effective_on', { ascending: false }).order('created_at', { ascending: false }).limit(1000),
-    supabase.from('payouts').select('id,account_id,kind,period_start,period_end,carry_in,period_net,debt_deduction,amount,carry_out,status,requested_at,paid_on,payment_reference,note,reversal_reason').eq('account_id', id).order('requested_at', { ascending: false }).limit(200),
+    supabase.from('payout_entries').select('id,kind,amount,effective_on,description,status,proposal_id,beneficiary_role,created_at,decision_note,statement_id,payout_id').eq('organization_id', organization.id).eq('account_id', id).order('effective_on', { ascending: false }).order('created_at', { ascending: false }).limit(1000),
+    supabase.from('payouts').select('id,account_id,kind,period_start,period_end,carry_in,period_net,debt_deduction,amount,carry_out,status,requested_at,paid_on,payment_reference,note,reversal_reason').eq('organization_id', organization.id).eq('account_id', id).order('requested_at', { ascending: false }).limit(200),
   ])
   const finance = can(access, 'repasse.view')
   // A payment undone (registered but not made) and its compensation are shown only to finance: the person sees the
@@ -105,18 +107,7 @@ export default async function PayoutAccountPage({ params }: { params: Promise<{ 
         )}
         {canCreate && (
           <Card className="p-5">
-            <details><summary className="cursor-pointer text-sm font-semibold text-ink">Outros lançamentos: vale, bônus, desconto <span className="font-normal text-muted">(não é pagamento; aguarda aprovação de outra pessoa)</span></summary>
-            <form action={addEntry} className="mt-3 grid gap-3 sm:grid-cols-3">
-              <input type="hidden" name="account_id" value={id} />
-              <label className={label}>Tipo<select name="kind" className="field mt-1.5"><option value="advance">Vale (débito)</option><option value="bonus">Bônus (crédito)</option><option value="discount">Desconto (débito)</option><option value="adjustment">Ajuste</option></select></label>
-              <label className={label}>Valor (R$)<input name="amount" inputMode="decimal" required placeholder="0,00" className="field mt-1.5" /></label>
-              <label className={label}>Ajuste é<select name="direction" className="field mt-1.5"><option value="credit">crédito</option><option value="debit">débito</option></select></label>
-              <label className={`${label} sm:col-span-2`}>Descrição<input name="description" required minLength={3} maxLength={180} className="field mt-1.5" /></label>
-              <label className={label}>Parcelas <span className="font-normal text-muted">vale ou desconto</span><input name="installments" type="number" min={1} max={48} defaultValue={1} className="field mt-1.5" /></label>
-              <label className={label}>A partir de<input name="effective_on" type="date" defaultValue={todayIso()} className="field mt-1.5" /></label>
-              <div className="flex items-end justify-end sm:col-span-2"><button className="h-10 rounded-[10px] border border-line bg-surface px-4 text-sm font-medium hover:bg-surface-muted">Lançar</button></div>
-            </form>
-            </details>
+            <ManualEntry key={lancar ?? 'default'} account={id} today={todayIso()} initial={lancar} />
           </Card>
         )}
         {can(access, 'repasse.edit') && (
@@ -137,7 +128,7 @@ export default async function PayoutAccountPage({ params }: { params: Promise<{ 
         <PayoutRows rows={payouts} back={back} canApprove={canApprove} canPay={canCreate || canApprove} canReverse={membership.role === 'admin'} banks={payBanks} />
       </Card>
 
-      <Card className="overflow-hidden">
+      <Card id="extrato" className="scroll-mt-20 overflow-hidden">
         <CardHeader title="Extrato" />
         <div className="overflow-x-auto">
           <table className="w-full text-left text-[13px]">

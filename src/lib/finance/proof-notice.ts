@@ -5,11 +5,32 @@ export type NoticeItem = { outcome: 'settle' | 'doubt' | 'no_entry'; reason: str
 export type ProofMode = 'rehearsal' | 'live'
 
 // Every doubt reason public.fin_payment_proofs can hold: short for the message, a full sentence for the screen.
+const PURPOSES: Record<string, string> = {
+  pix_review: 'Confira a folha e o fechamento antes de registrar. Nenhuma nova baixa.',
+  pix_commission: 'Comissão compatível com repasse pago. Não lançar novamente.',
+  pix_salary_case: 'Salário confirmado para este Pix. Conferir o registro da parcela.',
+  pix_benefit_case: 'Vale confirmado para este Pix. Conferir o registro.',
+  pix_bonus_case: 'Bônus confirmado para este Pix. Conferir o registro.',
+  pix_thirteenth_case: 'Possível 13º salário. Conferir a parcela na folha.',
+  pix_salary_hint: 'Possível salário ou parcela. Conferir a competência na folha.',
+  pix_benefit_hint: 'Possível vale semanal de transporte e refeição.',
+  pix_salary_paid: 'Salário compatível com saída já registrada.',
+  pix_benefit_paid: 'Vale compatível com saída já registrada.',
+  pix_bonus_paid: 'Bônus compatível com saída já registrada.',
+  pix_thirteenth_paid: '13º compatível com saída já registrada.',
+}
+
 export const PROOF_REASON_SHORT: Record<string, string> = {
+  possible_payment: 'pagamento parecido já registrado, confira o comprovante',
+  payment_conflict: 'há mais de uma possibilidade ou divergência bancária',
+  ...PURPOSES,
   future_date: 'a data do Pix está no futuro',
   ambiguous_payee: 'o nome está ligado a mais de um fornecedor',
   duplicate_pix: 'chegou outro Pix igual (mesmo recebedor, valor e dia)',
   returned: 'o Pix foi devolvido',
+  paid_payout_candidate: 'repasse pago compatível, não lançar novamente',
+  payout_conflict: 'conferir repasse antes de lançar',
+  registered_recipient: 'favorecido cadastrado, conferir finalidade',
   already_settled: 'parece que essa conta já foi baixada',
   multiple: 'há mais de uma conta aberta com esse valor',
   due_later: 'a conta desse valor só vence mais para a frente',
@@ -22,8 +43,14 @@ export const PROOF_REASON_SHORT: Record<string, string> = {
 export const PROOF_REASON_SCREEN: Record<string, string> = {
   future_date: 'A data do Pix está no futuro.',
   ambiguous_payee: 'Esse nome está ligado a mais de um fornecedor. Confira em Recebedores do Pix.',
+  possible_payment: 'Há um pagamento semelhante no financeiro. Confira o favorecido antes de qualquer novo lançamento.',
+  payment_conflict: 'Confira a conta bancária, os pagamentos e outros comprovantes. Nenhuma baixa foi feita por este Pix.',
+  ...PURPOSES,
   duplicate_pix: 'Chegou outro Pix igual (mesmo recebedor, valor e dia). Confira no banco se foram dois pagamentos.',
   returned: 'Esse Pix foi devolvido: o dinheiro voltou, então não dá para dar baixa.',
+  paid_payout_candidate: 'Há um repasse pago compatível. Confira no fechamento sem criar outra baixa.',
+  payout_conflict: 'Repasse com divergência ou mais de uma possibilidade. Confira o fechamento e possíveis estornos.',
+  registered_recipient: 'Favorecido cadastrado. Confirme a finalidade antes de vincular uma despesa.',
   already_settled: 'Parece que essa conta já foi baixada. Confira antes de dar outra baixa.',
   multiple: 'Há mais de uma conta aberta com esse mesmo valor. Qual delas foi paga?',
   due_later: 'A conta desse valor só vence mais para a frente. É essa mesmo?',

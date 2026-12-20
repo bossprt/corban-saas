@@ -1,6 +1,8 @@
+import { Directory, OpenAccount, QuickActions } from './Directory'
+import { period, totals, type Summary, type Movement } from '@/lib/payout/directory'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { Badge, Card, CardHeader, PageHeader } from '@/components/ui'
+import { Card, CardHeader, PageHeader } from '@/components/ui'
 import { can } from '@/lib/access'
 import { requireAppContext } from '@/lib/appContext'
 import { atLeast } from '@/lib/rbac'
@@ -8,8 +10,8 @@ import { payToText } from '@/lib/sellers'
 import { memberEmails } from '@/lib/team.server'
 import { brlText } from '@/lib/receipts/format'
 import { add, fromDecimalString, toDecimalString, type Rational } from '@/lib/commission/money'
-import { dateBr, ENTRY_KIND_LABEL, MODEL_LABEL } from '@/lib/payout/format'
-import { closePeriod, decideEntry, openAccount } from './actions'
+import { dateBr, ENTRY_KIND_LABEL } from '@/lib/payout/format'
+import { closePeriod, decideEntry } from './actions'
 import { PayoutRows, type PayoutRow } from './PayoutRows'
 import { PayBatch } from './PayBatch'
 import { bankAccountChoice } from '@/lib/finBankAccounts'
@@ -17,14 +19,16 @@ import { payBatch } from './actions'
 import { loadPayList } from '@/lib/payout/pay-list'
 import { todaySP } from '@/lib/dates'
 
-type Summary = { account_id: string; holder_name: string; holder_kind: string; model: string; balance: string; available: string; pending_entries: number; open_payouts: number }
 type Pending = { id: string; account_id: string; kind: string; amount: string; effective_on: string; description: string | null; entry_group: string | null; created_at: string }
 const todayIso = () => todaySP()
 
 // Payout home. Finance sees every account, the approvals and the period closing; a person goes to their own account.
-export default async function PayoutPage() {
+export default async function PayoutPage({ searchParams }: { searchParams: Promise<{ de?: string; ate?: string }> }) {
+  const { de, ate } = await searchParams
+  const range = period(de, ate, todaySP())
   const { supabase, organization, access, membership } = await requireAppContext()
-  const { data: summaryRows } = await supabase.rpc('payout_account_summaries', { p_org: organization.id })
+  const { data: summaryRows, error: summaryError } = await supabase.rpc('payout_account_summaries', { p_org: organization.id })
+  if (summaryError) return <Card role="alert">Não foi possível consultar as contas de repasse.</Card>
   const summaries = (summaryRows ?? []) as Summary[]
   const finance = can(access, 'repasse.view')
   if (!finance) {
@@ -33,25 +37,56 @@ export default async function PayoutPage() {
   }
   const canCreate = can(access, 'repasse.create') || can(access, 'repasse.edit')
   const canApprove = can(access, 'repasse.approve')
-  const [{ data: pendingRows }, { data: payoutRows }, { data: sellers }, { data: members }] = await Promise.all([
-    supabase.from('payout_entries').select('id,account_id,kind,amount,effective_on,description,entry_group,created_at').eq('status', 'pending').order('created_at').limit(300),
-    supabase.from('payouts').select('id,account_id,kind,period_start,period_end,carry_in,period_net,debt_deduction,amount,carry_out,status,requested_at,paid_on,payment_reference,note').in('status', ['pending', 'approved']).order('requested_at').limit(300),
-    supabase.from('commercial_sellers').select('id,name').eq('is_active', true).order('name'),
-    supabase.from('organization_memberships').select('user_id').eq('status', 'active'),
+  const [{ data: pendingRows }, { data: payoutRows }, sellerList, { data: members }, accountList, unitList] = await Promise.all([
+    supabase.from('payout_entries').select('id,account_id,kind,amount,effective_on,description,entry_group,created_at').eq('organization_id', organization.id).eq('status', 'pending').order('created_at').limit(300),
+    supabase.from('payouts').select('id,account_id,kind,period_start,period_end,carry_in,period_net,debt_deduction,amount,carry_out,status,requested_at,paid_on,payment_reference,note').eq('organization_id', organization.id).in('status', ['pending', 'approved']).order('requested_at').limit(300),
+    supabase.from('commercial_sellers').select('id,name,code,is_active,branch_id', {count:'exact'}).eq('organization_id', organization.id).order('name'),
+    supabase.from('organization_memberships').select('user_id').eq('organization_id', organization.id).eq('status', 'active'),
+    supabase.from('payout_accounts').select('id,seller_id,user_id', {count:'exact'}).eq('organization_id', organization.id),
+    supabase.from('organization_branches').select('id,name').eq('organization_id', organization.id).order('name'),
   ])
+  const accounts = accountList.data ?? []
+  const sellers = sellerList.data ?? []
+  const complete = !accountList.error && accounts.length === accountList.count && !sellerList.error && sellers.length === sellerList.count
+  const unitOf = new Map(sellers.map(s => [s.id, s.branch_id]))
+  const sellerCodes = new Map(sellers.map(s => [s.id,s.code]))
+  const codes = new Map(accounts.map(a=>[a.id,sellerCodes.get(a.seller_id)]))
+  const byAccount = new Map(accounts.map(a => [a.id, unitOf.get(a.seller_id)]))
+  const usedSellers = new Set(accounts.map(a => a.seller_id))
+  const usedMembers = new Set(accounts.map(a => a.user_id))
+  const movementRows: Movement[] = []
+  let validTotals = !!range
+  if (range) {
+    // Never display partial totals as complete when a response is truncated.
+    for (let offset = 0; ; offset += 500) {
+      const { data, count, error } = await supabase.from('payout_entries')
+        .select('account_id,amount:amount::text', { count: 'exact' }).eq('organization_id', organization.id)
+        .eq('status','approved').gte('effective_on',range.from).lte('effective_on',range.to)
+        .order('id').range(offset,offset+499)
+      if (error || !data || count === null || count > 25000) { validTotals=false; break }
+      movementRows.push(...data)
+      if (movementRows.length === count) break
+      if (data.length !== 500 || movementRows.length > count) { validTotals=false; break }
+    }
+  }
+  const sums = totals(validTotals ? movementRows : [])
+  const rows = summaries.map(s => ({
+    account_id: s.account_id, holder_name: s.holder_name, holder_kind: s.holder_kind, model: s.model,
+    balance: String(s.balance), available: s.available, pending_entries: s.pending_entries, open_payouts: s.open_payouts,
+    unit: byAccount.get(s.account_id) || 'none',
+    credits: validTotals ? sums.get(s.account_id)?.credits ?? '0' : null,
+    debits: validTotals ? sums.get(s.account_id)?.debits ?? '0' : null,
+  }))
   const names = new Map(summaries.map(s => [s.account_id, s.holder_name]))
   // Where to send each seller's money: the primary account of the seller file (bank data: admin, manager, finance).
   const payTo = new Map<string, string>()
   if (can(access, 'financeiro.view') || atLeast(membership.role, 'manager')) {
-    const [{ data: accounts }, { data: banks }] = await Promise.all([
-      supabase.from('payout_accounts').select('id,seller_id').not('seller_id', 'is', null),
-      supabase.from('seller_bank_accounts').select('seller_id,transfer_method,pix_key_type,pix_key,bank_code,bank_name,branch,account_number,account_digit,holder_name,holder_document')
-        .eq('is_primary', true).is('removed_at', null),
-    ])
+    const { data: banks } = await supabase.from('seller_bank_accounts').select('seller_id,transfer_method,pix_key_type,pix_key,bank_code,bank_name,branch,account_number,account_digit,holder_name,holder_document').eq('organization_id', organization.id)
+        .eq('is_primary', true).is('removed_at', null)
     const bySeller = new Map((banks ?? []).map(b => [b.seller_id, payToText(b)]))
-    for (const a of accounts ?? []) payTo.set(a.id, bySeller.get(a.seller_id) ?? '')
+    for (const a of accounts) if (a.seller_id) payTo.set(a.id, bySeller.get(a.seller_id) ?? '')
   }
-  const emails = await memberEmails((members ?? []).map(m => m.user_id))
+  const emails = canCreate ? await memberEmails((members ?? []).filter(m=>!usedMembers.has(m.user_id)).map(m => m.user_id)) : new Map<string,string>()
   // Paying several sellers at once (06/10/2026): who may approve a payment pays in the bank and confirms here.
   const payLines = canApprove ? await loadPayList(supabase, organization.id) : []
   const payBanks = canApprove || canCreate ? await bankAccountChoice(supabase, 'payout') : { banks: [], suggested: '' }
@@ -69,6 +104,13 @@ export default async function PayoutPage() {
       <PageHeader title="Repasse" description="Conta corrente de cada pessoa: comissões conciliadas, estornos, vales, bônus e descontos. Todo pagamento é aprovado por outra pessoa."
         actions={can(access, 'repasse.view') ? <Link href="/app/repasse/lotes" className="inline-flex h-9 items-center rounded-[10px] border border-line-strong bg-surface px-3 text-sm hover:bg-surface-muted">Lotes de pagamento</Link> : null} />
 
+      <QuickActions canCreate={canCreate} people={rows.map(row=>({ id: row.account_id, label: row.holder_name+' · '+(row.holder_kind==='seller' ? 'Vendedor '+(codes.get(row.account_id) ?? '') : 'Equipe') }))} />
+      <nav aria-label="Atalhos de repasse" className="mb-4 flex flex-wrap gap-3 text-sm font-semibold text-brand">
+        <a href="#contas">Contas e extratos</a>
+        {canCreate && <a href="#fechar">Fechar período</a>}
+        {canApprove && <a href="#pagar">Pagar vendedores</a>}
+        <a href="#aprovacoes">Aguardando aprovação ({groups.size})</a>
+      </nav>
       {canApprove && (
         <Card className="mb-4" id="pagar">
           <CardHeader title="Pagar vendedores" />
@@ -80,48 +122,36 @@ export default async function PayoutPage() {
       {canCreate && (
         <Card className="mb-4 p-5">
           <div className="flex flex-wrap items-end gap-6">
-            <form action={closePeriod} className="flex items-end gap-2">
+            <form id="fechar" action={closePeriod} className="flex scroll-mt-20 flex-wrap items-end gap-2">
               <label className="text-[13px] font-medium text-ink-soft">Quem recebe
                 <select name="frequency" defaultValue="daily" aria-label="Frequência do fechamento" className="field mt-1.5"><option value="daily">Diário</option><option value="weekly">Semanal</option><option value="biweekly">Quinzenal</option><option value="monthly">Mensal</option></select>
               </label>
               <label className="text-[13px] font-medium text-ink-soft">Fechar período até<input type="date" name="period_end" defaultValue={todayIso()} max={todayIso()} className="field mt-1.5" /></label>
               <button className="h-10 rounded-[10px] bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-strong">Fechar período</button>
             </form>
-            <form action={openAccount} className="flex items-end gap-2">
-              <label className="text-[13px] font-medium text-ink-soft">Abrir conta de
-                <select name="payee" required defaultValue="" className="field mt-1.5">
-                  <option value="" disabled>Vendedor, corretor ou membro</option>
-                  <optgroup label="Vendedores e corretores">{(sellers ?? []).map(s => <option key={s.id} value={`seller:${s.id}`}>{s.name}</option>)}</optgroup>
-                  <optgroup label="Equipe">{(members ?? []).map(m => <option key={m.user_id} value={`member:${m.user_id}`}>{emails.get(m.user_id) ?? 'Membro'}</option>)}</optgroup>
-                </select>
-              </label>
-              <button className="h-10 rounded-[10px] border border-line bg-surface px-4 text-sm hover:bg-surface-muted">Abrir</button>
-            </form>
+            {complete ? <OpenAccount company={organization.id} choices={[
+              ...sellers.filter(s => s.is_active && !usedSellers.has(s.id)).map(s=>({value:'seller:'+s.id,label:'Vendedor · '+s.code+' · '+s.name})),
+              ...(members ?? []).filter(m=>!usedMembers.has(m.user_id) && emails.get(m.user_id)).map(m=>({value:'member:'+m.user_id,label:'Equipe · '+emails.get(m.user_id)})),
+            ]} /> : <p role="alert">Lista incompleta. Não foi possível conferir as contas existentes.</p>}
           </div>
           <p className="mt-3 text-xs text-muted">O fechamento gera o extrato de quem está no modelo de fechamento: lançamentos aprovados até a data. Saldo negativo passa adiante e cada extrato desconta no máximo o limite configurado.</p>
         </Card>
       )}
 
-      <Card className="mb-4 overflow-hidden">
-        <CardHeader title="Contas" />
-        <table className="w-full text-left text-sm">
-          <thead className="bg-surface-muted text-xs font-semibold text-muted"><tr><th className="px-4 py-2.5">Pessoa</th><th className="px-4 py-2.5">Modelo</th><th className="px-4 py-2.5 text-right">Saldo</th><th className="px-4 py-2.5 text-right">Disponível hoje</th><th className="px-4 py-2.5">Pendências</th></tr></thead>
-          <tbody>
-            {summaries.map(s => (
-              <tr key={s.account_id} className="border-t border-line hover:bg-surface-muted">
-                <td className="px-4 py-2.5"><Link href={`/app/repasse/${s.account_id}`} className="font-medium text-ink hover:underline">{s.holder_name}</Link><span className="ml-2 text-xs text-muted">{s.holder_kind === 'seller' ? 'vendedor' : 'equipe'}</span></td>
-                <td className="px-4 py-2.5 text-ink-soft">{MODEL_LABEL[s.model]}</td>
-                <td className={`num px-4 py-2.5 text-right ${String(s.balance).startsWith('-') ? 'text-[#991B1B]' : 'text-ink'}`}>{brlText(s.balance)}</td>
-                <td className="num px-4 py-2.5 text-right">{s.model === 'account' ? brlText(s.available) : '—'}</td>
-                <td className="px-4 py-2.5">{s.pending_entries > 0 && <Badge tone="pending">{s.pending_entries} lançamento(s)</Badge>} {s.open_payouts > 0 && <Badge tone="diverged">{s.open_payouts} repasse(s)</Badge>}</td>
-              </tr>
-            ))}
-            {!summaries.length && <tr><td colSpan={5} className="px-4 py-8 text-center text-muted">Nenhuma conta ainda. As contas abrem com o primeiro recebimento conciliado.</td></tr>}
-          </tbody>
-        </table>
+      <Card id="contas" className="mb-4 scroll-mt-20 overflow-hidden">
+        <CardHeader title="Contas e extratos" />
+        <form action="/app/repasse#contas" className="flex flex-wrap items-end gap-3 px-5 pb-3 text-sm">
+          <label>De<input type="date" required name="de" className="field mt-1" defaultValue={range?.from ?? de} /></label>
+          <label>Até<input type="date" required name="ate" className="field mt-1" defaultValue={range?.to ?? ate} /></label>
+          <button className="rounded-lg border border-line px-3 py-2 text-brand">Consultar período</button>
+        </form>
+        <p className="px-5 pb-3 text-xs text-muted">Créditos e débitos incluem todos os movimentos aprovados do período, inclusive pagamentos e estornos. O saldo e a disponibilidade são atuais. Os filtros não alteram o fechamento ou os pagamentos.</p>
+        {!validTotals && <p role="alert" className="px-5 pb-3">{range ? 'Totais indisponíveis. Tente um período menor.' : 'Confira as datas do período.'}</p>}
+        {(!complete || unitList.error) && <p role="alert" className="px-5 pb-3">Não foi possível identificar todas as unidades.</p>}
+        <Directory rows={rows} units={unitList.data ?? []} canCreate={canCreate} />
       </Card>
 
-      <Card className="mb-4 overflow-hidden">
+      <Card id="aprovacoes" className="mb-4 scroll-mt-20 overflow-hidden">
         <CardHeader title="Lançamentos aguardando aprovação" />
         <ul className="text-sm">
           {[...groups.values()].map(g => (

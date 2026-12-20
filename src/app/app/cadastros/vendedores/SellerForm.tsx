@@ -32,13 +32,17 @@ const address = (v: Partial<SellerValues> | undefined, p: '' | 'business_') => v
 // "Editar cadastro" unlocks it in place. Only name, CPF/CNPJ, mobile and e-mail are required.
 // Registration link (05/11/2026): "public" is the page opened from the link, without the administrator's fields (group,
 // branch, payment, internal); "prefill" opens a new seller with what the link request brought, for approval.
-export function SellerForm({ action, seller, prefill, signupId, mode = 'admin', accounts = [], contacts = [], groups, branches, canEdit, canSeeBank }: {
+export function SellerForm({ action, seller, prefill, signupId, mode = 'admin', accounts = [], contacts = [], groups, branches, companyName, canEdit, canSeeBank }: {
   action: (f: FormData) => Promise<{ error: string }>
   seller?: SellerValues; prefill?: Partial<SellerValues>; signupId?: string; mode?: 'admin' | 'public'
   accounts?: SellerAccount[]; contacts?: SellerContact[]
-  groups: { id: string; name: string }[]; branches: { id: string; name: string }[]
+  groups: { id: string; name: string }[]; branches: { id: string; name: string; branch_type: string }[]; companyName?: string
   canEdit: boolean; canSeeBank: boolean
 }) {
+  const matrix = branches.find(b => b.branch_type === 'matrix')
+  const current = seller?.branch_id
+  const unavailable = current && !branches.some(b => b.id === current)
+  const fixed = matrix && branches.length === 1 && !unavailable
   const s = seller
   const v: Partial<SellerValues> | undefined = seller ?? prefill
   const admin = mode === 'admin'
@@ -88,7 +92,20 @@ export function SellerForm({ action, seller, prefill, signupId, mode = 'admin', 
           <label className={lbl}>Recebe o repasse<select name="payment_frequency" defaultValue={v?.commission_payment_frequency ?? 'daily'} className="field mt-1.5"><option value="daily">Diário</option><option value="weekly">Semanal</option><option value="biweekly">Quinzenal</option><option value="monthly">Mensal</option></select></label>
           <label className={`${lbl} flex items-center gap-2 self-end pb-2 md:col-span-4`}><input type="checkbox" name="internal" checked={internal} onChange={e => setInternal(e.target.checked)} className="accent-[var(--brand)]" />Vendedor interno (da própria empresa, ex.: tráfego pago): sem CPF/CNPJ, celular e e-mail opcionais</label>
           <label className={`${lbl} flex items-center gap-2 self-end pb-2`}><input type="checkbox" name="receives_deferred" defaultChecked={!!v?.receives_deferred} className="accent-[var(--brand)]" />Recebe diferido (mês a mês)</label>
-          <label className={lbl}>Filial<select name="branch_id" defaultValue={v?.branch_id ?? ''} className="field mt-1.5"><option value="">Matriz (padrão)</option>{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+          <label className={lbl}>Empresa
+            <input readOnly value={companyName ?? ''} className="field mt-1.5 bg-surface-muted" />
+          </label>
+          <label className={lbl}>Unidade
+            {fixed ? <>
+              <input readOnly value={matrix.name} className="field mt-1.5 bg-surface-muted" />
+              <input type="hidden" name="branch_id" value={matrix.id} />
+            </> : (
+              <select required name="branch_id" defaultValue={unavailable ? '' : current ?? matrix?.id ?? ''} className="field mt-1.5">
+                <option value="" disabled>{unavailable ? 'Unidade indisponível — selecione outra' : branches.length ? 'Escolha a unidade' : 'Nenhuma unidade ativa'}</option>
+                {branches.map(b => <option key={b.id} value={b.id}>{b.name}{b.branch_type === 'matrix' ? ' (padrão)' : ''}</option>)}
+              </select>
+            )}
+          </label>
           </>}
           <label className={lbl}>Nome fantasia <span className="font-normal text-muted">se PJ</span><input name="trade_name" maxLength={160} defaultValue={v?.trade_name ?? ''} className="field mt-1.5" /></label>
           <label className={lbl}>Nascimento / abertura<input name="birth_date" type="date" defaultValue={v?.birth_or_opening_date ?? ''} className="field mt-1.5" /></label>

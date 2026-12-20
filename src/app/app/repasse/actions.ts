@@ -46,6 +46,7 @@ export async function savePayoutSettings(formData: FormData) {
 
 export async function openAccount(formData: FormData) {
   const { supabase, organization } = await requireAppContext()
+  if (formData.get('company') !== organization.id) return go('/app/repasse', 'erro:sem_permissao')
   const [kind, id] = String(formData.get('payee') ?? '').split(':')
   if (!['seller', 'member'].includes(kind) || !isUuid(id)) return go('/app/repasse', 'erro:requisicao_invalida')
   const { data, error } = await supabase.rpc('ensure_payout_account', { p_org: organization.id, p_seller: kind === 'seller' ? id : null, p_user: kind === 'member' ? id : null })
@@ -54,10 +55,13 @@ export async function openAccount(formData: FormData) {
 }
 
 export async function addEntry(formData: FormData) {
-  const { supabase } = await requireAppContext()
+  const { supabase, organization } = await requireAppContext()
   const account = String(formData.get('account_id') ?? '')
   const path = `/app/repasse/${account}`
   if (!isUuid(account)) return go('/app/repasse', 'erro:requisicao_invalida')
+  const { data: current } = await supabase.from('payout_accounts').select('id')
+    .eq('organization_id', organization.id).eq('id', account).maybeSingle()
+  if (!current) return go('/app/repasse', 'erro:sem_permissao')
   const amount = parseMoneyInput(formData.get('amount'))
   if (amount === null || amount === 'invalid') return go(path, 'erro:repasse_valor')
   const installments = Number(String(formData.get('installments') ?? '1')) || 1

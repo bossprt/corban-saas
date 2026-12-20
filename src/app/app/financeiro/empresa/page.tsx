@@ -16,7 +16,7 @@ import { SettleForm } from './SettleForm'
 import { addDaysISO, todaySP } from '@/lib/dates'
 
 type Entry = { id: string; direction: string; status: string; description: string; account_id: string; branch_id: string | null; counterpart: string | null; document: string | null; amount: string; due_on: string; competence_on: string; settled_on: string | null; bank_account_id: string | null; source: string; interest: string; discount: string; original_amount: string | null }
-type Account = { id: string; code: string; name: string; kind: string; is_group: boolean; is_active: boolean }
+type Account = { system_key: string | null; id: string; code: string; name: string; kind: string; is_group: boolean; is_active: boolean }
 type EntryEvent = { id: string; kind: string; detail: Record<string, { from: unknown; to: unknown }>; reason: string | null; created_at: string }
 const dv = (ev: EntryEvent, k: string) => (ev.detail as Record<string, unknown> | null)?.[k]
 const VIEWS: Record<string, string> = { pagar: 'A pagar', receber: 'A receber', baixados: 'Pagos e recebidos', todos: 'Todos' }
@@ -33,7 +33,7 @@ const moneyField = (v: string) => centsToDecimal(cents(v)).replace('.', ',')
 
 // F6.5: payables and receivables of the company, with the branch as cost center. Layout reviewed 04/11/2026: what is
 // late or due first, one "Pagar" per line, the rest of the actions under "⋯", edit and history inline.
-export default async function CompanyFinancePage({ searchParams }: { searchParams: Promise<{ ver?: string; busca?: string; de?: string; ate?: string; filial?: string; conta?: string; cancelados?: string; novo?: string; alterar?: string; historico?: string }> }) {
+export default async function CompanyFinancePage({ searchParams }: { searchParams: Promise<{ ver?: string; escopo?: string; busca?: string; de?: string; ate?: string; filial?: string; conta?: string; cancelados?: string; novo?: string; alterar?: string; historico?: string }> }) {
   const { supabase, organization, access } = await requireAppContext()
   if (!can(access, 'financeiro.view')) return <section><PageHeader title="Financeiro da empresa" /><Card className="p-5 text-sm text-ink-soft">Seu perfil não vê o financeiro.</Card></section>
   await supabase.rpc('fin_setup', { p_org: organization.id })
@@ -51,7 +51,14 @@ export default async function CompanyFinancePage({ searchParams }: { searchParam
   const edit = can(access, 'financeiro.edit')
   const t = today()
 
-  let q = supabase.from('fin_entries').select('id,direction,status,description,account_id,branch_id,counterpart,document,amount,due_on,competence_on,settled_on,bank_account_id,source,interest,discount,original_amount').limit(300)
+  const scope = ['empresa', 'pessoal', 'capital', 'transferencia'].includes(sp.escopo ?? '') ? sp.escopo! : ''
+  const { data: accounts, error: chartError } = await supabase.from('fin_chart_accounts')
+    .select('id,code,name,kind,is_group,is_active,system_key').eq('organization_id', organization.id).order('code')
+  if (chartError || !accounts || accounts.length >= 1000) return <p role="alert">Não foi possível carregar o plano completo. Confira o plano de contas antes de lançar.</p>
+  const scopeOf = (a: Account) => a.system_key === 'owner_personal' ? 'pessoal' : a.system_key === 'invested_capital' ? 'capital' : a.kind === 'transfer' ? 'transferencia' : 'empresa'
+  const ids = (accounts as Account[]).filter(a => scopeOf(a) === scope).map(a => a.id)
+  let q = supabase.from('fin_entries').select('id,direction,status,description,account_id,branch_id,counterpart,document,amount,due_on,competence_on,settled_on,bank_account_id,source,interest,discount,original_amount').eq('organization_id', organization.id).limit(300)
+  if (scope) q = q.in('account_id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000'])
   if (view === 'pagar') q = q.eq('status', 'open').eq('direction', 'out').order('due_on')
   else if (view === 'receber') q = q.eq('status', 'open').eq('direction', 'in').order('due_on')
   else if (view === 'baixados') q = q.eq('status', 'settled').order('settled_on', { ascending: false })
@@ -63,20 +70,20 @@ export default async function CompanyFinancePage({ searchParams }: { searchParam
   if (conta) q = q.eq('bank_account_id', conta)
   // Buscar (05/11/2026): within the open tab and the other filters.
   if (searchFilter) q = q.or(searchFilter)
-  const [{ data: rows }, { data: accounts }, { data: branches }, { data: banks }, { data: balances }, { data: open }, { data: lastPaid }, { data: events }] = await Promise.all([
+  const [{ data: suppliers }, { data: rows }, { data: branches }, { data: banks }, { data: balances }, { data: open }, { data: lastPaid }, { data: events }] = await Promise.all([
+    supabase.from('fin_people').select('name').eq('organization_id', organization.id).contains('roles', ['supplier']).order('name'),
     q,
-    supabase.from('fin_chart_accounts').select('id,code,name,kind,is_group,is_active').order('code'),
-    supabase.from('organization_branches').select('id,name').eq('is_active', true).order('name'),
-    supabase.from('fin_bank_accounts').select('id,label,bank_name').eq('is_active', true).order('label'),
+    supabase.from('organization_branches').select('id,name').eq('organization_id', organization.id).eq('is_active', true).order('name'),
+    supabase.from('fin_bank_accounts').select('id,label,bank_name').eq('organization_id', organization.id).eq('is_active', true).order('label'),
     supabase.rpc('fin_bank_balances', { p_org: organization.id }),
-    supabase.from('fin_entries').select('direction,amount,due_on').eq('status', 'open').limit(5000),
+    supabase.from('fin_entries').select('direction,amount,due_on').eq('organization_id', organization.id).eq('status', 'open').limit(5000),
     // "Pagar" starts on the bank account used last.
-    supabase.from('fin_entries').select('bank_account_id').eq('status', 'settled').not('bank_account_id', 'is', null).order('updated_at', { ascending: false }).limit(1),
-    history ? supabase.from('fin_entry_events').select('id,kind,detail,reason,created_at').eq('entry_id', history).order('created_at') : Promise.resolve({ data: [] }),
+    supabase.from('fin_entries').select('bank_account_id').eq('organization_id', organization.id).eq('status', 'settled').not('bank_account_id', 'is', null).order('updated_at', { ascending: false }).limit(1),
+    history ? supabase.from('fin_entry_events').select('id,kind,detail,reason,created_at').eq('organization_id', organization.id).eq('entry_id', history).order('created_at') : Promise.resolve({ data: [] }),
   ])
   const list = (rows ?? []) as Entry[]
   // Receipts of the listed entries, opened by a short-lived signed link (private storage).
-  const { data: receiptRows } = list.length ? await supabase.from('fin_entry_receipts').select('entry_id,storage_path,file_name').in('entry_id', list.map(e => e.id)).order('created_at') : { data: [] }
+  const { data: receiptRows } = list.length ? await supabase.from('fin_entry_receipts').select('entry_id,storage_path,file_name').eq('organization_id', organization.id).in('entry_id', list.map(e => e.id)).order('created_at') : { data: [] }
   const receipts = (receiptRows ?? []) as { entry_id: string; storage_path: string; file_name: string }[]
   const { data: signed } = receipts.length ? await supabase.storage.from('fin-receipts').createSignedUrls(receipts.map(r => r.storage_path), 600) : { data: [] }
   const receiptsOf = new Map<string, { name: string; url: string }[]>()
@@ -92,16 +99,18 @@ export default async function CompanyFinancePage({ searchParams }: { searchParam
   const week = addDays(t, 7)
   const soon = openOut.filter(r => r.due_on >= t && r.due_on <= week)
   const usable = ((accounts ?? []) as Account[]).filter(a => !a.is_group && a.is_active)
-  const listQs = new URLSearchParams(Object.entries({ ver: view, busca, de: from ?? '', ate: to ?? '', filial: filial ?? '', conta: conta ?? '', cancelados: cancelled ? '1' : '' }).filter(([, v]) => v)).toString()
+  const listQs = new URLSearchParams(Object.entries({ ver: view, escopo: scope, busca, de: from ?? '', ate: to ?? '', filial: filial ?? '', conta: conta ?? '', cancelados: cancelled ? '1' : '' }).filter(([, v]) => v)).toString()
   const back = `/app/financeiro/empresa?${listQs}`
-  const viewHref = (v: string) => `/app/financeiro/empresa?ver=${v}`
+  const viewHref = (v: string) => `/app/financeiro/empresa?ver=${v}${scope ? '&escopo=' + scope : ''}`
   const count: Record<string, number> = { pagar: openOut.length, receber: openRows.length - openOut.length }
-  const moreFilters = !!(from || to || filial || conta || cancelled)
+  const moreFilters = !!(scope || from || to || filial || conta || cancelled)
   const bankOptions = (banks ?? []).map(b => <option key={b.id} value={b.id}>{b.label}</option>)
   const accountOptions = Object.keys(FIN_KIND_LABEL).map(k => {
-    const group = usable.filter(a => a.kind === k)
+    const group = usable.filter(a => a.kind === k && !['pessoal', 'capital'].includes(scopeOf(a)))
     return group.length ? <optgroup key={k} label={FIN_KIND_LABEL[k]}>{group.map(a => <option key={a.id} value={a.id}>{a.code} {a.name}</option>)}</optgroup> : null
   })
+  const special = usable.filter(a => ['pessoal', 'capital'].includes(scopeOf(a)))
+  if (special.length) accountOptions.unshift(<optgroup key="outside" label="Fora da DRE · movimenta o caixa">{special.map(a => <option key={a.id} value={a.id}>{a.code} {a.name}</option>)}</optgroup>)
   const showChange = (k: string, v: unknown) =>
     v === null || v === undefined ? '—' : k === 'amount' ? brl(String(v)) : k === 'due_on' || k === 'competence_on' ? dayLabel(String(v))
       : k === 'account' ? (acc.get(String(v)) ? `${acc.get(String(v))!.code} ${acc.get(String(v))!.name}` : '—') : k === 'branch' ? branchName.get(String(v)) ?? '—' : String(v)
@@ -128,7 +137,7 @@ export default async function CompanyFinancePage({ searchParams }: { searchParam
         <Card className="mb-4">
           <details id="novo" open={sp.novo === '1'}>
             <summary className="cursor-pointer px-5 py-4 text-sm font-semibold text-ink">+ Novo lançamento</summary>
-            <NewEntryForm back={back} today={t} defaultBank={defaultBank} accountOptions={accountOptions} bankOptions={bankOptions} branches={branches ?? []} />
+            <NewEntryForm orgId={organization.id} outsideIds={special.map(a => a.id)} suppliers={(suppliers ?? []).map(p => p.name)} back={back} today={t} defaultBank={defaultBank} accountOptions={accountOptions} bankOptions={bankOptions} branches={branches ?? []} />
           </details>
         </Card>
       )}
@@ -142,6 +151,7 @@ export default async function CompanyFinancePage({ searchParams }: { searchParam
         ))}
         <form className="flex min-w-[16rem] flex-1 items-center gap-1.5 sm:ml-3" action="/app/financeiro/empresa" role="search">
           <input type="hidden" name="ver" value={view} />
+          {scope && <input type="hidden" name="escopo" value={scope} />}
           {from && <input type="hidden" name="de" value={from} />}{to && <input type="hidden" name="ate" value={to} />}
           {filial && <input type="hidden" name="filial" value={filial} />}{conta && <input type="hidden" name="conta" value={conta} />}
           {cancelled && <input type="hidden" name="cancelados" value="1" />}
@@ -150,7 +160,7 @@ export default async function CompanyFinancePage({ searchParams }: { searchParam
             <input type="search" name="busca" defaultValue={busca} maxLength={80} placeholder="Buscar descrição, fornecedor, documento ou valor" aria-label="Buscar lançamentos" className="field h-9 w-full py-1 pl-9" />
           </span>
           <button className="inline-flex h-9 items-center rounded-[10px] border border-line-strong bg-surface px-3 text-sm text-ink hover:bg-surface-muted">Buscar</button>
-          {busca && <Link href={`/app/financeiro/empresa?${new URLSearchParams(Object.entries({ ver: view, de: from ?? '', ate: to ?? '', filial: filial ?? '', conta: conta ?? '', cancelados: cancelled ? '1' : '' }).filter(([, v]) => v)).toString()}`} className="inline-flex h-9 items-center px-1 text-sm text-muted underline">Limpar</Link>}
+          {busca && <Link href={`/app/financeiro/empresa?${new URLSearchParams(Object.entries({ ver: view, escopo: scope, de: from ?? '', ate: to ?? '', filial: filial ?? '', conta: conta ?? '', cancelados: cancelled ? '1' : '' }).filter(([, v]) => v)).toString()}`} className="inline-flex h-9 items-center px-1 text-sm text-muted underline">Limpar</Link>}
         </form>
         <details className="ml-auto" open={moreFilters}>
           <summary className="inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] border border-line bg-surface px-3 py-1.5 text-sm text-ink-soft hover:bg-surface-muted"><SlidersHorizontal size={14} aria-hidden />Mais filtros</summary>
@@ -159,6 +169,10 @@ export default async function CompanyFinancePage({ searchParams }: { searchParam
             {busca && <input type="hidden" name="busca" value={busca} />}
             <label className="text-xs text-muted">De<input type="date" name="de" defaultValue={from ?? ''} className="field mt-1 block h-9 w-auto py-1" /></label>
             <label className="text-xs text-muted">Até<input type="date" name="ate" defaultValue={to ?? ''} className="field mt-1 block h-9 w-auto py-1" /></label>
+            <select name="escopo" aria-label="Finalidade" defaultValue={scope} className="field h-9 w-auto py-1">
+              <option value="">Todas as finalidades</option><option value="empresa">Empresa · DRE</option>
+              <option value="pessoal">Pessoal</option><option value="capital">Aplicação e resgate</option><option value="transferencia">Transferências</option>
+            </select>
             <select name="filial" defaultValue={filial ?? ''} aria-label="Filial" className="field h-9 w-auto py-1"><option value="">Todas as filiais</option>{(branches ?? []).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
             <select name="conta" defaultValue={conta ?? ''} aria-label="Conta bancária" className="field h-9 w-auto py-1"><option value="">Todas as contas</option>{bankOptions}</select>
             {view === 'todos' && <label className="flex h-9 items-center gap-1.5 text-sm text-ink-soft"><input type="checkbox" name="cancelados" value="1" defaultChecked={cancelled} className="size-4" />Mostrar cancelados</label>}
@@ -197,7 +211,7 @@ export default async function CompanyFinancePage({ searchParams }: { searchParam
                       <td className={`num whitespace-nowrap px-3 py-2.5 text-right ${e.direction === 'in' ? 'text-[#15803D]' : 'text-ink'}`}>{e.direction === 'in' ? '+' : '−'} {brlCents(cents(e.amount) + cents(e.interest) - cents(e.discount))}
                         {(cents(e.interest) > 0 || cents(e.discount) > 0) && <span className="block text-xs text-muted">{brl(e.amount)}{cents(e.interest) > 0 ? ` + juros ${brl(e.interest)}` : ''}{cents(e.discount) > 0 ? ` − desc. ${brl(e.discount)}` : ''}</span>}
                         {e.original_amount && <span className="block text-xs text-muted">parcial de {brl(e.original_amount)}</span>}</td>
-                      <td className="px-3 py-2.5 text-ink-soft">{a ? `${a.code} ${a.name}` : '—'}<span className="block text-xs text-muted">{e.branch_id ? branchName.get(e.branch_id) ?? '—' : 'Empresa toda'}{e.bank_account_id ? ` · ${bankName.get(e.bank_account_id) ?? ''}` : ''}</span></td>
+                      <td className="px-3 py-2.5 text-ink-soft">{a ? `${a.code} ${a.name}` : '—'}{a?.kind === 'transfer' && <span className="block text-xs text-muted">Fora da DRE</span>}<span className="block text-xs text-muted">{e.branch_id ? branchName.get(e.branch_id) ?? '—' : 'Empresa toda'}{e.bank_account_id ? ` · ${bankName.get(e.bank_account_id) ?? ''}` : ''}</span></td>
                       <td className="px-3 py-2.5">
                         <div className="flex flex-col items-end gap-1">
                           {edit && e.status === 'open' && (

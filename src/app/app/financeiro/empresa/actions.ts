@@ -47,7 +47,7 @@ export type NewEntryState = { message: string | null; values: Record<string, str
 export async function createEntry(prev: NewEntryState, f: FormData): Promise<NewEntryState> {
   const values = Object.fromEntries([...f.entries()].filter(([, v]) => typeof v === 'string').map(([k, v]) => [k, String(v)]))
   const fail = (code: FeedbackCode | string): NewEntryState => ({ message: code in FEEDBACK ? FEEDBACK[code as FeedbackCode] : code, values, nonce: prev.nonce + 1 })
-  const ctx = await editor(); if (!ctx) return fail('erro:sem_permissao')
+  const ctx = await editor(); if (!ctx || text(f,'organization') !== ctx.organization.id) return fail('erro:sem_permissao')
   const amount = parseMoneyInput(f.get('amount'))
   if (amount === null || amount === 'invalid') return fail('erro:fin_valor')
   if (amount === '0.00') return fail('O valor precisa ser maior que zero.')
@@ -160,6 +160,13 @@ export async function saveBankAccount(f: FormData) {
     p_account_number: text(f, 'account_number'), p_opening_balance: opening ?? '0', p_opening_on: dateOrNull(f, 'opening_on'), p_active: f.get('is_active') !== 'false', p_reason: text(f, 'reason') || null,
   })
   return back(`${BASE}/contas`, error ? finError(error) : 'ok:fin_conta_salva')
+}
+
+export async function enableDetail(f: FormData) {
+  const ctx = await editor()
+  if (!ctx || f.get('organization') !== ctx.organization.id) return back(BASE + '/plano', 'erro:sem_permissao')
+  const { error } = await ctx.supabase.rpc('fin_enable_detail', { p_org: ctx.organization.id })
+  return back(BASE + '/plano', error ? finError(error) : 'ok:fin_plano_salvo')
 }
 
 export async function saveChartAccount(f: FormData) {

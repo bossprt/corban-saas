@@ -52,7 +52,7 @@ export default async function FinanceReportsPage({ searchParams }: { searchParam
 
   return (
     <section>
-      <PageHeader title="Fluxo de caixa e DRE" description="Fluxo de caixa: realizado pela data da baixa, previsto pelo vencimento. DRE: pela competência, sem transferências entre contas." />
+      <PageHeader title="Fluxo de caixa e DRE" description="Fluxo de caixa: realizado pela data da baixa, previsto pelo vencimento. A DRE usa a competência e exclui transferências, movimentação pessoal e capital aplicado ou resgatado. Pessoal e capital entram no fluxo de caixa." />
       <FinanceTabs current="/app/financeiro/empresa/relatorios" />
       <form className="mb-4 flex flex-wrap items-end gap-2" action="/app/financeiro/empresa/relatorios">
         <input name="ano" type="number" min={2020} max={2100} defaultValue={year} aria-label="Ano" className="field h-9 w-28 py-1" />
