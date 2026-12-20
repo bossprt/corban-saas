@@ -2106,3 +2106,29 @@ Estado antes do handoff:
 - Branch `feat/usuarios-bancos`. Migration `20261216004705_seller_bank_logins_v1` (tabela nova, só acréscimo) aplicada em produção com ok do dono (15/12).
 - "CPF certificado" da 2tech é o nº do certificado (dono). Dono pediu ("Inclui") validade do certificado com aviso de 30 dias e uso do login na importação.
 - Tela `/app/cadastros/usuarios-bancos`, Excel `/api/usuarios-bancos` (POST), card na ficha do vendedor; importação usa o login (Digitador do PROSESP) quando a linha não tem vendedor; login desconhecido não dá erro.
+
+
+### 19/12/2026 · Empresa e Unidade no cadastro de vendedores
+
+Empresa somente leitura, matriz pelo tipo, unidades ativas da organização e consulta em Configuração. Sem alteração de esquema, permissões ou publicação. Validar em homologação antes da publicação.
+
+19/12/2026 · Cadastro e edição de filiais ativas em Configuração. Nome e código por empresa, com validação de perfil e permissão, proteção da matriz e controle de edição concorrente. Sem exclusão ou migração. Tipos, três testes unitários, sete verificações do vendedor e simulação de gravação passaram. Próxima etapa em homologação com dois perfis e duas empresas.
+
+### 19/12/2026 · Pessoas e fornecedores
+Implementação isolada em codex/unidades-vendedores. Ver ADR de 19/12. Migração 20261219173000_fin_people_v1.sql preparada, sem aplicação em produção. PostgreSQL em memória com esquema mínimo e dados sintéticos, contrato de permissões e regressão de repasses, 64 testes selecionados, tipos, lint e renderização com fontes simuladas passaram. Lint usou detecção padrão de React. Testes reproduzíveis no arquivo tests/fixtures/fin-people-isolated.sql apenas em banco descartável vazio.
+Homologar com o esquema integral, perfis reais, vendedor com conta alternativa, recebedor compartilhado, lote revertido e um pagamento manual já reconhecido. Validar também o filtro de envio do leitor do Gmail e o histórico sem atualizar comprovantes antigos. Sem publicação ou escrita em dados reais.
+
+## 19/12/2026 — Repasse e cadastro de vendedores
+Na branch codex/unidades-vendedores, acesso por seller_id, abertura explícita com validação da organização, atalhos de extrato, crédito e débito, filtros de contas e totais aprovados do período. Reutilizados os procedimentos existentes e mantida a aprovação por outra pessoa. Sem publicação.
+Revisão de unidades, pessoas e fornecedores. Passaram 85 testes selecionados, verificação de tipos, lint e contrato de pessoas em banco isolado. Próximo passo em homologação com login e perfis distintos, conferir abertura concorrente, lançamentos e fechamento. Sem gravações em produção.
+
+## 20/12/2026 — Vigia e Pix já registrados
+Versão local em codex/unidades-vendedores, sem aplicação em produção. A migração 20261220200000 exige a de pessoas de 19/12. Ao receber, reenviar, responder e aprovar, revalidar o pagamento existente. Em modo ativo, apenas coincidência única com CNPJ válido e vínculo cadastrado, conta da empresa, data, valor líquido e baixa vigente permite associar o comprovante. Não chamar outra baixa. Nome isolado, conflito, devolução e estorno seguem para revisão. Em ensaio, preservar a simulação e não encerrar os registros anteriores. Não alterar o filtro de envio no Gmail.
+117 testes selecionados, tipos e lint dos quatro arquivos TS passaram. Contrato tests/security/fin-existing-pix-contract.sql executado só na base sintética do Cérebro Codex com repasse_financeiro_pix.py --vigia. Para homologação, comparar novamente as definições de ingestão, resposta e aprovação, testar com RLS e usuários reais isolados e verificar entrega sem destinatários de produção. Nenhuma mensagem enviada.
+
+## 20/12/2026 — Finalidade dos Pix de funcionários que também vendem
+Na cópia local, a migração de regras por empresa 20261220195900 antecede a de reconhecimento 20261220200000. Tabela privada vazia por padrão. Dados e decisões particulares ficam fora do produto. Classificar não autoriza criar despesa, dar baixa nem identificar uma pessoa por valor. Decisões individuais exigem comprovante, data, pessoa e valor. Comissão exige repasse pago vigente e saída compatível. O conflito com folha mantém revisão. Priorizar revisão do 13º em vez de presumir bônus. Em ensaio, as sugestões ficam separadas.
+Testes isolados de ingestão e reenvio, perfis, limites, tela renderizada com dados simulados, 117 testes selecionados, tipos e lint passaram. Sem publicação. Próxima etapa em homologação com usuários distintos, regras por empresa, verificação de permissões e alertas.
+
+## 20/12/2026 — Plano de contas, caixa e resultado
+Detalhamento opcional por organização. A ativação adiciona cinco contas de folha e duas de movimentações fora da DRE. Colisões abortam o conjunto. O caixa inclui pessoal e capital e continua excluindo transferências internas. A DRE preserva as regras anteriores. Nenhuma reclassificação retroativa e nenhuma despesa gerada pelo comprovante pessoal. Filtros e ações usam a empresa ativa. Contrato em tests/security/fin-chart-scopes-contract.sql, em banco sintético, inclusive recusa por permissão, repetição e conflito. Para publicação, aplicar as migrações em ordem e verificar a versão entregue.

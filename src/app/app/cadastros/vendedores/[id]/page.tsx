@@ -1,3 +1,4 @@
+import { openAccount } from '../../../repasse/actions'
 import Link from 'next/link'
 import { ConfirmSubmit } from '@/components/ConfirmSubmit'
 import { notFound } from 'next/navigation'
@@ -25,7 +26,7 @@ export default async function SellerPage({ params, searchParams }: { params: Pro
   const { pedido } = await searchParams
   const isNew = id === 'novo'
   if (!isNew && !isUuid(id)) notFound()
-  const { supabase, membership, access } = await requireAppContext()
+  const { supabase, membership, organization, access } = await requireAppContext()
   if (!atLeast(membership.role, 'supervisor')) return <section><PageHeader title="Vendedor" /><Card className="p-5 text-sm text-ink-soft">Sem permissão.</Card></section>
   const canEdit = atLeast(membership.role, 'manager')
   if (isNew && !canEdit) return <section><PageHeader title="Novo vendedor" /><Card className="p-5 text-sm text-ink-soft">Seu papel não cadastra vendedores.</Card></section>
@@ -34,16 +35,19 @@ export default async function SellerPage({ params, searchParams }: { params: Pro
 
   const [{ data: groups }, { data: branches }, seller, profile, accounts, contacts, bankLogins] = await Promise.all([
     supabase.from('commission_groups').select('id,name,is_active').order('sort_order').order('name'),
-    supabase.from('organization_branches').select('id,name,is_active').eq('is_active', true).order('name'),
-    isNew ? Promise.resolve({ data: null }) : supabase.from('commercial_sellers').select('id,code,name,tax_id,seller_category,commission_group_id,branch_id,is_active,user_id,origin,imported_at,commission_payment_frequency,receives_deferred,is_internal').eq('id', id).maybeSingle(),
+    supabase.from('organization_branches').select('id,name,branch_type').eq('organization_id', membership.organization_id).eq('is_active', true).order('name'),
+    isNew ? Promise.resolve({ data: null }) : supabase.from('commercial_sellers').select('id,code,name,tax_id,seller_category,commission_group_id,branch_id,is_active,user_id,origin,imported_at,commission_payment_frequency,receives_deferred,is_internal').eq('organization_id', membership.organization_id).eq('id', id).maybeSingle(),
     isNew ? Promise.resolve({ data: null }) : supabase.from('seller_profiles').select('*').eq('seller_id', id).maybeSingle(),
     isNew || !canSeeBank ? Promise.resolve({ data: [] }) : supabase.from('seller_bank_accounts')
-      .select('id,transfer_method,account_type,bank_code,bank_name,branch,account_number,account_digit,pix_key_type,pix_key,holder_name,holder_document,note,is_primary')
+      .select('id,transfer_method,account_type,bank_code,bank_name,branch,account_number,account_digit,pix_key_type,pix_key,holder_name,holder_document,note,is_primary').eq('organization_id', membership.organization_id)
       .eq('seller_id', id).is('removed_at', null).order('is_primary', { ascending: false }).order('created_at'),
     isNew ? Promise.resolve({ data: [] }) : supabase.from('seller_contacts').select('name,cpf,role,mobile,email').eq('seller_id', id).order('created_at'),
     isNew ? Promise.resolve({ data: [] }) : supabase.from('seller_bank_logins').select('id,login,certificate_number,certificate_valid_until,organization_banks(name)').eq('seller_id', id).eq('is_active', true).order('login'),
   ])
   const s = seller.data
+  const payout = s && can(access,'repasse.view')
+    ? await supabase.from('payout_accounts').select('id').eq('organization_id', membership.organization_id).eq('seller_id',s.id).eq('organization_id',membership.organization_id).maybeSingle()
+    : null
   if (!isNew && !s) notFound()
   const p = (profile.data ?? {}) as Record<string, string | null>
   const values: SellerValues | undefined = s ? {
@@ -99,8 +103,8 @@ export default async function SellerPage({ params, searchParams }: { params: Pro
   // portal login. Shown to whoever may link (admin, manager).
   type Member = { user_id: string; role: string; organization_roles: { name: string; key: string } | { name: string; key: string }[] | null }
   const [{ data: memberRows }, { data: linkedRows }] = s && canEdit ? await Promise.all([
-    supabase.from('organization_memberships').select('user_id,role,organization_roles(name,key)').eq('status', 'active'),
-    supabase.from('commercial_sellers').select('id,user_id').not('user_id', 'is', null),
+    supabase.from('organization_memberships').select('user_id,role,organization_roles(name,key)').eq('organization_id', membership.organization_id).eq('status', 'active'),
+    supabase.from('commercial_sellers').select('id,user_id').eq('organization_id', membership.organization_id).not('user_id', 'is', null),
   ]) : [{ data: [] }, { data: [] }]
   const members = ((memberRows ?? []) as Member[]).map(m => {
     const r = Array.isArray(m.organization_roles) ? m.organization_roles[0] : m.organization_roles
@@ -117,6 +121,15 @@ export default async function SellerPage({ params, searchParams }: { params: Pro
     <section>
       <Link href="/app/cadastros/vendedores" className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink"><ArrowLeft size={15} aria-hidden />Vendedores</Link>
       <PageHeader
+        actions={s && payout && (payout.data ?
+          <Link className="inline-flex rounded-lg border border-line px-4 py-2 text-sm font-semibold text-brand" href={'/app/repasse/'+payout.data.id}>Conta corrente</Link>
+          : payout.error ? <span role="alert">Conta corrente indisponível</span>
+          : s.is_active && (can(access,'repasse.create') || can(access,'repasse.edit')) ?
+            <form action={openAccount}>
+              <input type="hidden" name="company" value={membership.organization_id} />
+              <input type="hidden" name="payee" value={'seller:'+s.id} />
+              <SubmitButton className="rounded-lg border border-line px-4 py-2 text-sm text-brand">Abrir conta corrente</SubmitButton>
+            </form> : <span className="text-sm text-muted">Sem conta de repasse</span>)}
         title={s ? s.name : request ? 'Aprovar cadastro do link' : 'Novo vendedor'}
         description={s ? (
           <span className="flex flex-wrap items-center gap-2">
@@ -134,7 +147,7 @@ export default async function SellerPage({ params, searchParams }: { params: Pro
         {request && <p className="mb-4 rounded-[10px] bg-[#FAEEDA] px-3 py-2 text-sm text-[#854F0B]">Cadastro enviado pelo link. Confira os dados, ajuste o que precisar e clique em Aprovar e cadastrar.</p>}
         <SellerForm key={s ? `${s.id}-${p.updated_at ?? ''}` : request ? request.id : 'novo'} action={saveSeller} seller={values} prefill={prefill} signupId={request?.id}
           accounts={request ? prefillAccounts : (accounts.data ?? []) as SellerAccount[]} contacts={request ? r?.contacts ?? [] : (contacts.data ?? []) as SellerContact[]}
-          groups={groupOptions} branches={(branches ?? []).map(b => ({ id: b.id, name: b.name }))} canEdit={canEdit} canSeeBank={canSeeBank} />
+          groups={groupOptions} companyName={organization.name} branches={branches ?? []} canEdit={canEdit} canSeeBank={canSeeBank} />
       </Card>
 
       {s && (

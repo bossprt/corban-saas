@@ -32,7 +32,7 @@ export const screenStatus = (p: { status: string; reason: string | null }) =>
 
 export function proofActions(p: { status: string; reason: string | null }) {
   const cameBack = p.reason === 'returned' || p.reason === 'returned_after_settle'
-  return { canSettle: !cameBack, dismissLabel: p.reason === 'returned_after_settle' ? 'Descartar aviso' : 'Descartar' }
+  return { canSettle: !cameBack && !p.reason?.startsWith('pix_') && !['paid_payout_candidate', 'payout_conflict', 'possible_payment', 'payment_conflict', 'already_settled', 'duplicate_pix', 'ambiguous_payee', 'existing_payment'].includes(p.reason ?? ''), dismissLabel: p.reason === 'returned_after_settle' ? 'Descartar aviso' : 'Descartar' }
 }
 
 const whenSP = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })

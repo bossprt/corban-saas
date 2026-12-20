@@ -28,15 +28,26 @@ export default async function ProofReviewPage() {
   const [{ data: waiting }, { data: done }, { data: linkRows }, { data: payout }, { data: settings }, { data: readerKey }] = await Promise.all([
     supabase.from('fin_payment_proofs').select('id,payee_name,payee_key,cnpj,amount,paid_on,received_at,status,reason,entry_id,ask_step')
       .eq('organization_id', org).in('status', ['doubt', 'no_entry', 'asking']).order('paid_on', { ascending: false }).order('received_at', { ascending: false }).limit(100),
-    supabase.from('fin_payment_proofs').select('id,payee_name,amount,paid_on,entry_id')
+    supabase.from('fin_payment_proofs').select('id,payee_name,amount,paid_on,entry_id,reason')
       .eq('organization_id', org).or('status.eq.settled,and(status.eq.approved,resolved_by.is.null)').order('created_at', { ascending: false }).limit(20),
     supabase.from('fin_payee_links').select('is_active,payee_key,cnpj,counterpart,counterpart_key').eq('organization_id', org),
     supabase.from('fin_chart_accounts').select('id').eq('organization_id', org).eq('system_key', 'payout'),
     supabase.from('fin_proof_settings').select('mode,telegram_chat_id,notice_failed_at').eq('organization_id', org).maybeSingle(),
     proofReaderKey(supabase, org),
   ])
+  const preview = settings?.mode === 'rehearsal' ? await supabase.from('fin_payment_proofs')
+    .select('id,payee_name,amount,paid_on').eq('organization_id', org).eq('status', 'rehearsed')
+    .eq('kind', 'sent').order('paid_on', { ascending: false }).limit(20) : null
+  const sampled = (preview?.data ?? []) as Pick<Proof, 'id' | 'payee_name' | 'amount' | 'paid_on'>[]
+  const sampleResult = sampled.length ? await supabase.rpc('fin_pix_purposes', { p_org: org, p_proofs: sampled.map(p => p.id) }) : null
+  const sampleReasons = new Map(((sampleResult?.data ?? []) as {proof_id: string; purpose: string | null}[]).map(x => [x.proof_id, x.purpose]))
+  const classified = sampled.filter(p => sampleReasons.get(p.id))
   const pending = (waiting ?? []) as Proof[]
-  const settled = (done ?? []) as Pick<Proof, 'id' | 'payee_name' | 'amount' | 'paid_on' | 'entry_id'>[]
+  const result = pending.length ? await supabase.rpc('fin_pix_purposes', { p_org: org, p_proofs: pending.map(p => p.id) }) : null
+  const purposes = new Map(((result?.data ?? []) as {proof_id: string; purpose: string | null}[]).map(x => [x.proof_id, x.purpose]))
+  const hints = pending.length ? await supabase.rpc('fin_person_hints', { p_org: org, p_proofs: pending.map(p => p.id) }) : null
+  const names = (hints?.data ?? []) as { proof_id: string; person_id: string | null; display_name: string }[]
+  const settled = (done ?? []) as Pick<Proof, 'id' | 'payee_name' | 'amount' | 'paid_on' | 'entry_id' | 'reason'>[]
   const links = (linkRows ?? []) as Link_[]
 
   const amounts = [...new Set(pending.map(p => String(p.amount)))]
@@ -60,6 +71,10 @@ export default async function ProofReviewPage() {
 
   // Where the person goes when the answer is not a one-click settlement.
   const wayOut = (p: Proof, found: number) => {
+    if (purposes.get(p.id) === 'pix_commission') return { href: '/app/repasse', label: 'Conferir repasse' }
+    if (result?.error || purposes.get(p.id) || p.reason?.startsWith('pix_')) return { href: entries('todos', p.payee_name), label: 'Consultar lançamentos' }
+    if (p.reason === 'paid_payout_candidate' || p.reason === 'payout_conflict') return { href: '/app/repasse', label: 'Conferir repasses' }
+    if (p.reason === 'registered_recipient') return { href: '/app/cadastros/pessoas', label: 'Conferir vínculos' }
     if (unlinked(p) || unknown(p)) return { href: '/app/cadastros/recebedores-pix', label: 'Ver Recebedores do Pix' }
     const settledEntry = p.entry_id ? entry.get(p.entry_id) : undefined
     if (p.reason === 'returned_after_settle' && settledEntry) return { href: entries('todos', settledEntry.description, `&historico=${p.entry_id}#l-${p.entry_id}`), label: 'Abrir a conta em Lançamentos' }
@@ -68,6 +83,11 @@ export default async function ProofReviewPage() {
     return { href: entries('pagar', supplierOf(p)), label: 'Abrir a conta em Lançamentos' }
   }
   const why = (p: Proof, found: number) => {
+    const purpose = purposes.get(p.id)
+    if (purpose) return PROOF_REASON_SCREEN[purpose]
+    if (p.reason?.startsWith('pix_')) return 'Vínculo alterado. Confira os pagamentos antes de lançar.'
+    if (p.reason === 'registered_recipient' || p.reason === 'ambiguous_payee') return PROOF_REASON_SCREEN[p.reason]
+    if (names.some(h => h.proof_id === p.id) && (unknown(p) || unlinked(p))) return 'Há um possível vínculo no cadastro atual. Confira a finalidade e se já existe baixa.'
     if (unlinked(p)) return 'Esse recebedor foi desativado ou alterado em Recebedores do Pix. Reative para dar a baixa, ou descarte.'
     if (unknown(p)) return PROOF_REASON_SCREEN.unknown_payee
     if (screenStatus(p) !== 'no_entry') return PROOF_REASON_SCREEN[p.reason ?? ''] ?? 'Confira antes de decidir.'
@@ -86,13 +106,14 @@ export default async function ProofReviewPage() {
       <NoticeFailed at={settings?.notice_failed_at} />
       {settings && <ReaderSilent since={readerSilentSince(readerKey)} />}
 
+      {result?.error && <p role="alert">Não foi possível conferir as finalidades. Baixas indisponíveis nesta tela.</p>}
       {!pending.length ? <Card className="p-5 text-sm text-muted">Nada a conferir.</Card> : (
         <div className="space-y-3">
           {pending.map(p => {
             const { canSettle, dismissLabel } = proofActions(p)
-            const bills = canSettle ? candidateBills(p, links, openBills) : []
+            const bills = canSettle && !purposes.get(p.id) && !result?.error ? candidateBills(p, links, openBills) : []
             // One obvious bill comes marked; never when the money may already have been accounted for.
-            const preselect = bills.length === 1 && p.reason !== 'already_settled' && p.reason !== 'duplicate_pix'
+            const preselect = !['registered_recipient','ambiguous_payee'].includes(p.reason ?? '') && bills.length === 1 && p.reason !== 'already_settled' && p.reason !== 'duplicate_pix'
             const out = wayOut(p, bills.length)
             const when = emailWhen(p.received_at)
             const tone = p.reason === 'returned' || p.reason === 'returned_after_settle' ? 'border-[#F7C1C1] bg-[#FCEBEB] text-[#991B1B]'
@@ -104,7 +125,10 @@ export default async function ProofReviewPage() {
                   <div><p className="font-semibold text-ink">{p.payee_name}</p><p className="num text-[13px] text-muted">Pix enviado em {dayLabel(p.paid_on).slice(0, 5)}{when ? ` · e-mail de ${when}` : ''}</p></div>
                   <p className="num text-xl font-semibold text-ink">{brl(String(p.amount))}</p>
                 </div>
-                <p className={`my-3 rounded-[10px] border px-3 py-2 text-[13px] ${tone}`}>{p.ask_step && <b>Esperando sua resposta no Telegram. </b>}{why(p, bills.length)}</p>
+                <p className={`my-3 rounded-[10px] border px-3 py-2 text-[13px] ${tone}`}>{p.ask_step && !purposes.get(p.id) && <b>Esperando sua resposta no Telegram. </b>}{why(p, bills.length)}</p>
+                {names.filter(h => h.proof_id === p.id).map(h => <p className="mb-2 text-sm" key={h.person_id ?? h.display_name}>
+                  Possível vínculo · {h.person_id ? <Link className="text-brand underline" href={'/app/cadastros/pessoas?person='+h.person_id}>{h.display_name}</Link> : h.display_name}
+                </p>)}
                 {edit && bills.length > 0 && (
                   <form id={approveId} action={approveProof} className="mb-3 space-y-1.5">
                     <input type="hidden" name="proof_id" value={p.id} />
@@ -133,9 +157,19 @@ export default async function ProofReviewPage() {
         </div>
       )}
 
-      <h2 className="mb-2 mt-6 text-sm font-semibold text-ink">Últimas baixas automáticas</h2>
+      {(preview?.error || sampleResult?.error) && <p role="alert">Não foi possível consultar o ensaio de Pix.</p>}
+      {classified.length > 0 && <>
+        <h2 className="mb-2 mt-6 text-sm font-semibold text-ink">Finalidades no ensaio · sem novas baixas</h2>
+        <Card className="divide-y divide-line">
+          {classified.map(p => <div key={p.id} className="p-4 text-sm">
+            <b>{dayLabel(p.paid_on).slice(0, 5)} · {p.payee_name} · {brl(String(p.amount))}</b>
+            <p>{PROOF_REASON_SCREEN[sampleReasons.get(p.id) ?? '']}</p>
+          </div>)}
+        </Card>
+      </>}
+      <h2 className="mb-2 mt-6 text-sm font-semibold text-ink">Últimas baixas e comprovantes vinculados</h2>
       <Card className="overflow-hidden">
-        {!settled.length ? <p className="px-5 py-5 text-sm text-muted">Nenhuma baixa automática ainda.</p> : (
+        {!settled.length ? <p className="px-5 py-5 text-sm text-muted">Nenhuma baixa ou vínculo automático ainda.</p> : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="bg-surface-muted text-xs text-muted"><tr><th className="px-4 py-2">Pix</th><th className="px-4 py-2">Recebedor</th><th className="px-4 py-2">Conta</th><th className="px-4 py-2 text-right">Valor</th><th className="px-4 py-2">Situação</th></tr></thead>
@@ -148,7 +182,7 @@ export default async function ProofReviewPage() {
                       <td className="px-4 py-2.5 text-ink">{p.payee_name}</td>
                       <td className="px-4 py-2.5 text-ink-soft">{e ? <Link href={entries('todos', e.description, `&historico=${p.entry_id}#l-${p.entry_id}`)} className="underline-offset-2 hover:underline">{e.description}</Link> : '—'}</td>
                       <td className="num whitespace-nowrap px-4 py-2.5 text-right">{brl(String(p.amount))}</td>
-                      <td className="px-4 py-2.5">{e?.status === 'settled' ? <Badge tone="received">Baixada</Badge> : <Badge tone="neutral">Desfeita</Badge>}</td>
+                      <td className="px-4 py-2.5">{e?.status === 'settled' ? <Badge tone="received">{p.reason === 'existing_payment' ? 'Já pago · comprovante vinculado' : 'Baixada'}</Badge> : <Badge tone="neutral">Desfeita</Badge>}</td>
                     </tr>
                   )
                 })}

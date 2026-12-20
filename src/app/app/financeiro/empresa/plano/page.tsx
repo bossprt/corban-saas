@@ -4,7 +4,7 @@ import { can } from '@/lib/access'
 import { requireAppContext } from '@/lib/appContext'
 import { FIN_KIND_LABEL } from '@/lib/finance/labels'
 import { FinanceTabs } from '../FinanceTabs'
-import { saveChartAccount } from '../actions'
+import { saveChartAccount, enableDetail } from '../actions'
 
 type Account = { id: string; code: string; name: string; kind: string; is_group: boolean; system_key: string | null; is_active: boolean }
 const label = 'text-[13px] font-medium text-ink-soft'
@@ -15,7 +15,7 @@ export default async function ChartPage() {
   if (!can(access, 'financeiro.view')) return <section><PageHeader title="Plano de contas" /><Card className="p-5 text-sm text-ink-soft">Seu perfil não vê o financeiro.</Card></section>
   await supabase.rpc('fin_setup', { p_org: organization.id })
   const edit = can(access, 'financeiro.edit')
-  const { data } = await supabase.from('fin_chart_accounts').select('id,code,name,kind,is_group,system_key,is_active')
+  const { data } = await supabase.from('fin_chart_accounts').select('id,code,name,kind,is_group,system_key,is_active').eq('organization_id', organization.id)
   const rows = ((data ?? []) as Account[]).sort((a, b) => a.code.localeCompare(b.code, 'pt-BR', { numeric: true }))
   const kinds = Object.entries(FIN_KIND_LABEL)
 
@@ -23,6 +23,18 @@ export default async function ChartPage() {
     <section>
       <PageHeader title="Plano de contas" description="Grupos organizam; os lançamentos vão nas outras linhas. O tipo decide a linha da DRE. As contas marcadas como automáticas recebem a comissão, o estorno e o repasse." />
       <FinanceTabs current="/app/financeiro/empresa/plano" />
+      <Card className="mb-4 p-5">
+        <h2 className="font-semibold">Empresa, pessoal e investimentos</h2>
+        <p className="my-2 text-sm text-ink-soft">Separe salários, 13º, benefícios, bônus e encargos. Retiradas pessoais e aplicações de capital movimentam o caixa e ficam fora da DRE. Registre pró-labore e rendimentos nas contas próprias.</p>
+        <p className="text-sm text-muted">Use pessoal apenas quando o dinheiro passou pela conta da empresa. Um Pix já registrado não precisa de outro lançamento.</p>
+        {rows.some(a => a.system_key === 'owner_personal') ? <p className="mt-3 text-sm font-semibold">Contas disponíveis nos lançamentos</p> : edit && (
+          <form action={enableDetail} className="mt-3">
+            <input type="hidden" name="organization" value={organization.id} />
+            <p className="mb-2 text-sm">Adiciona as contas 4.1.1 a 4.1.5, 7.1 e 7.2 nesta empresa. Preserva os lançamentos anteriores.</p>
+            <SubmitButton className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white" pendingText="Ativando…">Ativar detalhamento</SubmitButton>
+          </form>
+        )}
+      </Card>
       {edit && (
         <Card className="mb-4">
           <CardHeader title="Nova conta" />
@@ -56,7 +68,7 @@ export default async function ChartPage() {
                   ) : <span className={a.is_group ? 'font-semibold' : ''}>{a.code} {a.name}</span>}
                 </td>
                 <td className="px-4 py-2 text-ink-soft">{a.is_group ? 'Grupo · ' : ''}{FIN_KIND_LABEL[a.kind]}</td>
-                <td className="px-4 py-2">{a.system_key && <Badge tone="brand">Automática</Badge>} {!a.is_active && <Badge tone="neutral">Desativada</Badge>}</td>
+                <td className="px-4 py-2">{a.system_key && <Badge tone="brand">{a.system_key.startsWith('team_') ? 'Folha' : a.kind === 'transfer' ? 'Fora da DRE' : 'Automática'}</Badge>} {!a.is_active && <Badge tone="neutral">Desativada</Badge>}</td>
               </tr>
             ))}
           </tbody>

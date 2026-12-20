@@ -88,3 +88,9 @@ test('proof reader: silent for more than 24 hours is shown, with since when', ()
   assert.equal(readerSilentSince({ last_used_at: null, created_at: '2026-12-12T08:00:00Z' }, now), null) // key just created
   assert.equal(readerSilentSince({ last_used_at: null, created_at: '2026-12-10T08:00:00Z' }, now), '2026-12-10T08:00:00Z') // never used
 })
+
+test('repasse pago ou em conflito nunca oferece uma segunda baixa manual', () => {
+  for (const reason of ['paid_payout_candidate', 'payout_conflict', 'possible_payment', 'payment_conflict', 'already_settled', 'duplicate_pix', 'ambiguous_payee', 'existing_payment', 'pix_review', 'pix_salary_hint', 'pix_benefit_paid', 'pix_bonus_case', 'pix_commission', 'pix_thirteenth_case']) {
+    assert.equal(proofActions({ status: 'doubt', reason }).canSettle, false)
+  }
+})

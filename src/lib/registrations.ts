@@ -13,6 +13,7 @@ export const REGISTRATIONS: Registration[] = [
   { href: '/app/cadastros/usuarios-bancos', label: 'Usuários nos bancos', hint: 'O login de cada vendedor em cada banco e o certificado; a importação usa o login para achar o vendedor.' },
   { href: '/app/cadastros/documentos-banco', label: 'Documentos por banco', hint: 'O que cada banco e convênio pede de documento: vira o checklist da proposta.' },
   { href: '/app/comercial/fatores', label: 'Fatores', hint: 'Fatores diários e fixos usados nas simulações.' },
+  { href: '/app/cadastros/pessoas', label: 'Pessoas e fornecedores', hint: 'Vínculos, contas e favorecidos por finalidade.', financeOnly: true },
   { href: '/app/cadastros/recebedores-pix', label: 'Recebedores do Pix', hint: 'Quem é quem nos Pix enviados, para a baixa automática das contas a pagar.', financeOnly: true },
   { href: '/app/equipe', label: 'Equipe', hint: 'Quem acessa o sistema, convites e o papel de cada pessoa.', teamOnly: true },
 ]
