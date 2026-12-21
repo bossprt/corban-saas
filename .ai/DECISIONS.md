@@ -679,3 +679,7 @@ Testes isolados de ingestão e reenvio, perfis, limites, tela renderizada com da
 
 ## 20/12/2026 — Plano de contas, caixa e resultado
 Detalhamento opcional por organização. A ativação adiciona cinco contas de folha e duas de movimentações fora da DRE. Colisões abortam o conjunto. O caixa inclui pessoal e capital e continua excluindo transferências internas. A DRE preserva as regras anteriores. Nenhuma reclassificação retroativa e nenhuma despesa gerada pelo comprovante pessoal. Filtros e ações usam a empresa ativa. Contrato em tests/security/fin-chart-scopes-contract.sql, em banco sintético, inclusive recusa por permissão, repetição e conflito. Para publicação, aplicar as migrações em ordem e verificar a versão entregue.
+
+## Fluxo de caixa de quitações · 2026-12-20
+
+A conta transfer com system_key settlement_balance entra no caixa realizado, previsto e vencido. Ativação individual por conta, sem inferir pelo código 7.3. A abertura já soma baixas bancárias, e a DRE continua excluindo transferências. Testes isolados em tests/security/fin-cash-settlement-contract.sql.
