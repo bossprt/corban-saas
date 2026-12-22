@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bevicredSheet, bevicredStage, bevicredTableName, latestByAde, sameBank, type BevicredRow } from '../../src/lib/imports/bevicred-production'
+import { amountRange, bevicredSheet, bevicredStage, bevicredTableName, latestByAde, pickBbTable, rateKey, sameBank, withRates, type BevicredRow } from '../../src/lib/imports/bevicred-production'
 import { CONTRACT_LAYOUTS, layoutsFor, parseContractSheet, tableFitsLayout } from '../../src/lib/imports/contract-layout'
 
 // Bevicred "produção sintética" as contract lines (owner request 03/11/2026). Fictitious data in the shape of the probe.
@@ -113,4 +113,58 @@ test('Banco do Brasil (Bevicred): each API table name finds its one imported tab
     const hit = matchTable(bevicredTableName(api), tables)
     assert.equal(typeof hit === 'object' ? hit.name : hit, want, api)
   }
+})
+
+// Banco do Brasil: tables of the owner's file (16/12/2026); a rate range is saved without a rate.
+const TAB = { name: 'BB MAIS INSS - NOVO TAB', rates: [null] }
+const LOW = { name: 'BB MAIS INSS - NOVO TAB VALOR CONTRATO 100.00 A 19999.99', rates: [1.85] }
+const HIGH = { name: 'BB MAIS INSS - NOVO TAB VALOR CONTRATO ACIMA DE 20000.00', rates: [null] }
+const REFIN = { name: 'BB MAIS INSS REFIN LIQ TAB', rates: ['1.750000'] }
+const NOVO = [TAB, LOW, HIGH]
+
+test('BB: the table name carries the amounts it is for', () => {
+  assert.deepEqual(amountRange(LOW.name), { min: BigInt(10000), max: BigInt(1999999) })
+  assert.deepEqual(amountRange(HIGH.name), { min: BigInt(2000000), max: null })
+  assert.equal(amountRange(TAB.name), null)
+})
+
+test('BB: rates compare as text and zero is not informed', () => {
+  assert.equal(rateKey('1.850000'), rateKey(1.85))
+  assert.equal(rateKey('0.000000'), null)
+  assert.equal(rateKey('10.00'), '10')
+})
+
+test('BB: amount and rate choose alone only when one table is certain', () => {
+  assert.equal(pickBbTable(NOVO, '7000.00', '1.85').sure, LOW)
+  // 20,000 or more: the two remaining tables have no saved rate, so the person chooses between them.
+  const high = pickBbTable(NOVO, '21500.00', '1.85')
+  assert.equal(high.sure, undefined)
+  assert.deepEqual(high.fits, [TAB, HIGH])
+  // Limits of the ranges.
+  assert.deepEqual(pickBbTable(NOVO, '19999.99', undefined).fits, [TAB, LOW])
+  assert.deepEqual(pickBbTable(NOVO, '20000.00', undefined).fits, [TAB, HIGH])
+  // Without the rate, or with one no table has written, nothing is guessed.
+  assert.equal(pickBbTable(NOVO, '7000.00', undefined).sure, undefined)
+  assert.equal(pickBbTable(NOVO, '7000.00', '1.80').sure, undefined)
+})
+
+test('BB: the table Bevicred names is only taken when amount and rate agree', () => {
+  assert.equal(pickBbTable(NOVO, '21500.00', '1.80', HIGH).sure, HIGH)
+  assert.equal(pickBbTable(NOVO, '1350.00', '1.85', TAB).sure, undefined)
+  assert.equal(pickBbTable(NOVO, '21600.00', '1.85', TAB).sure, undefined)
+  assert.equal(pickBbTable(NOVO, '7000.00', '1.85', HIGH).sure, undefined)
+})
+
+test('BB: a rate the only table does not have asks and warns', () => {
+  assert.equal(pickBbTable([REFIN], '9000.00', '1.75').sure, REFIN)
+  const other = pickBbTable([REFIN], '9000.00', '1.85')
+  assert.equal(other.sure, undefined)
+  assert.match(other.warning ?? '', /1,85%/)
+})
+
+test('BB: the rate comes by proposal number, only for Banco do Brasil', () => {
+  const report = [{ numeroProposta: '900000301', taxaMensalJuros: '1.85' }, { numeroProposta: '900000302', taxaMensalJuros: '1.75' }]
+  const got = withRates([{ row: row({ financeira: 'BB MAIS', numeroAde: '900000301' }) }, { row: row({ numeroAde: '900000302' }) }, { row: row({ financeira: 'BB MAIS', numeroAde: '900000303' }) }], report)
+  assert.deepEqual(got.map(g => g.row.taxaMensal), ['1.85', undefined, undefined])
+  assert.equal(bevicredSheet([{ credential: 'A', row: got[0].row }]).meta[0].rate, '1.85')
 })

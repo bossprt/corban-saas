@@ -2,6 +2,7 @@ import 'server-only'
 import { BEVICRED_URL, classifyTokenResponse, PROBE_TEXT, type BevicredProbe } from '@/lib/bevicred'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { addDaysISO, todaySP } from '@/lib/dates'
+import { isBancoDoBrasil, withRates, type BevicredRow } from '@/lib/imports/bevicred-production'
 
 export type BevicredCredential = {
   id: string; label: string; partner_hint: string
@@ -85,7 +86,17 @@ export async function fetchBevicredProduction(org: string, days: number): Promis
       const answers = await inBatches(Array.from({ length: days }, (_, i) => dayBr(i)), 8,
         d => post({ modulo: 'AGENTE', token, assunto: 'PRODUCAOSINTETICO', data: d }, auth).catch(() => null))
       const failed = answers.filter(a => !a || (a.dados !== null && a.dados !== undefined && !Array.isArray(a.dados) && typeof a.dados !== 'object')).length
-      for (const a of answers) if (Array.isArray(a?.dados)) for (const row of a.dados) if (row && typeof row === 'object') rows.push({ credential: c.label, row: row as Record<string, unknown> })
+      let mine: { credential: string; row: BevicredRow }[] = []
+      for (const a of answers) if (Array.isArray(a?.dados)) for (const row of a.dados) if (row && typeof row === 'object') mine.push({ credential: c.label, row: row as BevicredRow })
+      // Banco do Brasil: the rate of each contract, from the bank's own report (30 days per call, the last 60 days).
+      if (mine.some(r => isBancoDoBrasil(String(r.row.financeira ?? '')))) {
+        const reports = await Promise.all([[29, 0], [59, 30]].map(([from, to]) => post({
+          modulo: 'AGENTE', token, assunto: 'PRODUCAOBANCO', periodoinicio: dayBr(from), periodofim: dayBr(to), codigobanco: 'BBMAIS',
+        }, auth).catch(() => null)))
+        if (reports.some(a => !Array.isArray(a?.dados))) errors.push(`${c.label}: a Bevicred não enviou a taxa de todos os contratos do Banco do Brasil`)
+        mine = withRates(mine, reports.flatMap(a => Array.isArray(a?.dados) ? a.dados.filter(x => x && typeof x === 'object') as Record<string, unknown>[] : []))
+      }
+      for (const r of mine) rows.push({ credential: r.credential, row: r.row as Record<string, unknown> })
       if (failed) errors.push(`${c.label}: ${failed} dia(s) sem resposta da Bevicred`)
     } catch { errors.push(`${c.label}: não foi possível falar com a Bevicred`) }
   }
