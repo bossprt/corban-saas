@@ -9,7 +9,8 @@ import { parseMoneyInput } from '@/lib/money-input'
 import { reportMove } from '@/lib/imports/report-move'
 import { extractPdfItems } from '@/lib/imports/smart-pdf'
 import { PDF_ERRORS, productHint, productKind, suggestAgreementId, tableKind, valorPdfSheet, type ValorProduct } from '@/lib/imports/valor-pdf'
-import { bevicredSheet, sameBank, type BevicredMeta, type BevicredRow } from '@/lib/imports/bevicred-production'
+import { fetchAll } from '@/lib/fetchAll'
+import { bevicredSheet, isBancoDoBrasil, pickBbTable, sameBank, type BevicredMeta, type BevicredRow } from '@/lib/imports/bevicred-production'
 import { fetchBevicredProduction } from '@/lib/bevicred.server'
 import { valorSheet } from '@/lib/imports/valor-portal'
 import { fetchValorProduction } from '@/lib/valor-portal.server'
@@ -245,9 +246,12 @@ export async function resolveContracts(ctx: Ctx, formData: FormData): Promise<{ 
     return { id: hint, suggested: !!hint }
   })
   // Term ranges of each line of those tables, when this user can read them; otherwise the bank's own check applies.
-  const { data: conds } = tableList.length
-    ? await supabase.from('commercial_conditions').select('product_table_version_id,contract_type_id,term_min,term_max').in('product_table_version_id', tableList.map(t => t.versionId))
-    : { data: [] }
+  // Read in pages: a company has thousands of lines, and one answer brings at most 1,000.
+  type Cond = { product_table_version_id: string; contract_type_id: string; term_min: number; term_max: number; rate: string | number | null }
+  const condRows = tableList.length
+    ? await fetchAll<Cond>((a, b) => supabase.from('commercial_conditions').select('product_table_version_id,contract_type_id,term_min,term_max,rate')
+      .in('product_table_version_id', tableList.map(t => t.versionId)).order('id').range(a, b))
+    : []
   const typeByKey = new Map<string, string>()
   for (const t of (types ?? []) as { id: string; tech_key: string; organization_id: string | null }[])
     if (!typeByKey.has(t.tech_key) || t.organization_id) typeByKey.set(t.tech_key, t.id)
@@ -300,8 +304,6 @@ export async function resolveContracts(ctx: Ctx, formData: FormData): Promise<{ 
   const proposalByKey = new Map(existingRows.map(p => [sameKey(p.customer_id, p.product_table_version_id, p.term, exact(p.released_amount), exact(p.requested_amount)), p.id]))
   const existingKeys = new Set(proposalByKey.keys())
 
-  type Cond = { product_table_version_id: string; contract_type_id: string; term_min: number; term_max: number }
-  const condRows = (conds ?? []) as Cond[]
   const termFits = (versionId: string, typeId: string, term: number) => {
     const ls = condRows.filter(c => c.product_table_version_id === versionId && c.contract_type_id === typeId)
     return !ls.length || ls.some(c => term >= c.term_min && term <= c.term_max)
@@ -344,8 +346,13 @@ export async function resolveContracts(ctx: Ctx, formData: FormData): Promise<{ 
           // Valor portal: the product names the agreement ("... RIO BRANCO ..."); when exactly one agreement matches,
           // only its tables are offered.
           const portalAgreement = layout.api === 'valor' ? suggestAgreementId(productHint(m.operation), agreementChoices) : null
-          const bankTables = tableList.filter(t => instBanks.some(b => b.id === t.bankId) && (!portalAgreement || agreementOfVersion.get(t.versionId) === portalAgreement))
-          const linked = m.operationKey ? links.table.get(m.operationKey) : undefined
+          const bb = layout.api === 'bevicred' && isBancoDoBrasil(m.institution)
+          // Banco do Brasil: an INSS contract only takes INSS tables, and the other agreements never do.
+          const inss = (s: string) => /\bINSS\b/i.test(s)
+          const bankTables = tableList.filter(t => instBanks.some(b => b.id === t.bankId) && (!portalAgreement || agreementOfVersion.get(t.versionId) === portalAgreement)
+            && (!bb || inss(t.name) === inss(m.operation)))
+          // One Banco do Brasil operation has several tables: a remembered choice would send every contract to the same one.
+          const linked = m.operationKey && !bb ? links.table.get(m.operationKey) : undefined
           const byLink = linked ? bankTables.find(t => productTableOf.get(t.versionId) === linked) : undefined
           const byName = !byLink && m.tableName ? matchTable(m.tableName, bankTables) : 'none'
           let t = byLink ?? (typeof byName === 'object' ? byName : undefined)
@@ -354,13 +361,21 @@ export async function resolveContracts(ctx: Ctx, formData: FormData): Promise<{ 
           if (t && !options.includes(t)) options.push(t)
           options.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
           r.tableOptions = options.map(o => ({ id: o.versionId, name: o.name }))
+          if (bb && options.length) {
+            const facts = options.map(o => ({ ...o, rates: condRows.filter(c => c.product_table_version_id === o.versionId && (!typeId || c.contract_type_id === typeId)
+              && (!line.term || (line.term >= c.term_min && line.term <= c.term_max))).map(c => c.rate) }))
+            const choice = pickBbTable(facts, line.requested ?? line.released, m.rate, facts.find(f => f.versionId === t?.versionId))
+            t = choice.sure ? options.find(o => o.versionId === choice.sure!.versionId) : undefined
+            r.tableOptions = choice.fits.map(o => ({ id: o.versionId, name: o.name }))
+            if (choice.warning) line.warnings.push(choice.warning)
+          }
           if (picked) {
-            const o = options.find(x => x.versionId === picked)
+            const o = options.find(x => x.versionId === picked && r.tableOptions!.some(y => y.id === x.versionId))
             if (o) t = o; else messages.push('A tabela escolhida não serve para este contrato')
           }
-          if (t && t !== byLink && m.operationKey) r.learnTable = productTableOf.get(t.versionId)
+          if (t && t !== byLink && m.operationKey && !bb) r.learnTable = productTableOf.get(t.versionId)
           if (!t) {
-            if (!options.length) messages.push(layout.api === 'valor'
+            if (!r.tableOptions.length) messages.push(layout.api === 'valor'
               ? `Nenhuma tabela do ${instBanks[0].name} serve para este contrato (tipo e prazo ${line.term ?? '—'}, produto "${m.operation}")`
               : `Nenhuma tabela do ${instBanks[0].name} serve para este contrato (tipo e prazo ${line.term ?? '—'}): importe a tabela da Bevicred "${m.operation || m.tableName}"`)
             else mustChoose = true
@@ -435,8 +450,7 @@ export async function resolveContracts(ctx: Ctx, formData: FormData): Promise<{ 
         } else if (t.types.length === 1) r.typeId = t.types[0]
         else messages.push('Informe o Tipo (a tabela tem mais de um tipo de contrato)')
         if (r.typeId && line.term) {
-          const lines = ((conds ?? []) as { product_table_version_id: string; contract_type_id: string; term_min: number; term_max: number }[])
-            .filter(c => c.product_table_version_id === t.versionId && c.contract_type_id === r.typeId)
+          const lines = condRows.filter(c => c.product_table_version_id === t.versionId && c.contract_type_id === r.typeId)
           if (lines.length && !lines.some(c => line.term! >= c.term_min && line.term! <= c.term_max))
             messages.push(`Prazo ${line.term} fora da tabela (${lines.map(c => `${c.term_min} a ${c.term_max}`).join(', ')})`)
         }
@@ -462,7 +476,7 @@ export async function resolveContracts(ctx: Ctx, formData: FormData): Promise<{ 
       r.status = 'skip'; r.messages = ['Já pago na base antiga (2tech): não será cadastrado']; return r
     }
     if (messages.length) { r.status = 'error'; return r }
-    if (mustChoose) { r.status = 'choose'; messages.push('Escolha a tabela'); return r }
+    if (mustChoose) { r.status = 'choose'; messages.push('Escolha a tabela', ...(r.meta?.rate ? line.warnings : [])); return r }
     const fileKey = line.ade ? `ade:${line.ade}` : `k:${line.cpf}|${r.versionId}|${line.term}|${line.released ?? ''}|${line.requested ?? ''}`
     if (seenInFile.has(fileKey)) { r.status = 'error'; messages.push('Linha repetida na planilha'); return r }
     seenInFile.add(fileKey)
@@ -489,7 +503,7 @@ export async function resolveContracts(ctx: Ctx, formData: FormData): Promise<{ 
     // The seller found by the bank login (Usuários nos bancos) shows by name when the sheet names none.
     seller: l.seller || (l.bankLogin && sellerId ? sellerNameById.get(sellerId) ?? '' : ''), status, messages,
     ...(tableOptions ? { tableOptions, tableId: versionId } : {}), ...(layout.pdf || layout.api ? { sellerId: sellerId ?? undefined } : {}),
-    ...(m ? { origin: m.credential, hint: m.operation || m.tableName, partner: m.partnerName || m.partnerCode } : {}),
+    ...(m ? { origin: m.credential, hint: `${m.operation || m.tableName}${m.rate ? ` · taxa ${m.rate.replace('.', ',')}% ao mês` : ''}`, partner: m.partnerName || m.partnerCode } : {}),
     ...(product === undefined ? {} : { product }),
   }))
   return { result, resolved }

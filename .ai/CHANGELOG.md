@@ -94,6 +94,13 @@ Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 ## [Unreleased]
 
+### Bevicred: tabela do Banco do Brasil pelo valor e pela taxa (22/12/2026)
+- Corrigido: a mesma operação do BB tem várias tabelas, então a escolha da tabela não fica mais salva por operação no BB (mandaria todos os contratos para a mesma tabela). Nos outros bancos nada muda.
+- Adicionado: a taxa de cada contrato do BB vem do relatório do banco na Bevicred (PRODUCAOBANCO, BBMAIS) e aparece na linha. O sistema tira as tabelas em que o valor não cabe e só escolhe sozinho quando valor e taxa deixam uma tabela certa; na dúvida, pede a escolha naquele contrato. Taxa que não é a da tabela gera aviso.
+- Corrigido: contrato do INSS só recebe tabela INSS, e contrato de outro convênio do BB nunca recebe tabela INSS.
+- Corrigido (todos os layouts): a conferência de prazo lia só as primeiras 1.000 linhas de tabela da empresa; agora lê todas.
+- Limite conhecido: a importação de tabela não guarda a faixa de taxa ("1,75 a 1,79"), por isso de R$ 20.000 para cima a escolha entre "NOVO TAB" e "ACIMA DE 20000.00" ainda é da pessoa.
+
 ### Bevicred: "BB MAIS" é o Banco do Brasil (16/12/2026)
 - Corrigido (print do dono): a API manda o banco como "BB MAIS", não "BB+". Agora "BB MAIS" também é reconhecido como o Banco do Brasil cadastrado. O teste antigo que dizia o contrário (#185, quando não se sabia) foi trocado: "BB MAIS" não é o BRB.
 
