@@ -15,7 +15,7 @@ export default async function RegistrationsHubPage() {
   const items = REGISTRATIONS.filter(r => (!r.teamOnly || canManageTeam(membership.role)) && (!r.financeOnly || can(access, 'financeiro.view')))
   return (
     <section>
-      <PageHeader title="Cadastros" description="Tudo o que a empresa cadastra: bancos, convênios, tabelas, grupos de vendedores, vendedores e equipe." />
+      <PageHeader title="Cadastros" description="Tudo o que a empresa cadastra: bancos, convênios, tabelas, filiais, grupos de vendedores, vendedores e equipe." />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {items.map(r => (
           <Link key={r.href} href={r.href} className="group flex items-start justify-between gap-3 rounded-[14px] border border-line bg-surface p-4 hover:border-line-strong hover:bg-surface-muted">

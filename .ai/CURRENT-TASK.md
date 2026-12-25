@@ -2141,3 +2141,7 @@ A conta transfer com system_key settlement_balance entra no caixa realizado, pre
 
 ## 2026-12-24 — Visão geral com financeiro privado
 Regra opcional por organização em private.dashboard_finance_owner. A RPC mantém as verificações de acesso e reduz o retorno aos dados operacionais para os demais usuários. Sem regra, permanece o comportamento anterior. Configuração por UUID fora do repositório. Sem mudar os módulos financeiros.
+
+
+## 24/12/2026 — Matriz e filiais
+Cadastro compartilhado com Configuração. Filtro de unidade na busca de vendedores, paginação e cadastro contextual. Preserva a matriz padrão e as permissões atuais. Sem migração de dados.

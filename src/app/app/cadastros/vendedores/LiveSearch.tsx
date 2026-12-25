@@ -19,7 +19,7 @@ export function LiveSearch({ action, className, children }: { action: (f: FormDa
       const f = new FormData(form.current!)
       const q = String(f.get('q') ?? '').trim().slice(0, 80), status = String(f.get('situacao') ?? '')
       if (mayBeDocument(q)) return
-      const qs = new URLSearchParams(Object.entries({ q, situacao: status }).filter(([, v]) => v)).toString()
+      const qs = new URLSearchParams(Object.entries({ q, situacao: status, unidade: String(f.get('unidade') ?? '') }).filter(([, v]) => v)).toString()
       router.replace(`${path}${qs ? `?${qs}` : ''}`, { scroll: false })
     }, delay)
   }

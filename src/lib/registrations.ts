@@ -9,6 +9,7 @@ export const REGISTRATIONS: Registration[] = [
   { href: '/app/comercial/tipos-contrato', label: 'Tipos de contrato', hint: 'Novo, Refinanciamento, Portabilidade e tipos próprios.' },
   { href: '/app/comercial/tabelas', label: 'Tabelas', hint: 'Tabelas de comissão, versões, condições e importação.' },
   { href: '/app/comercial/grupos', label: 'Grupos de vendedores', hint: 'Corretor, Parceiro, Balcão...: a regra de repasse de cada tipo de vendedor.' },
+  { href: '/app/cadastros/filiais', label: 'Matriz e filiais', hint: 'Cadastre filiais e consulte os vendedores de cada unidade.', teamOnly: true },
   { href: '/app/cadastros/vendedores', label: 'Vendedores', hint: 'Cada vendedor, o grupo dele e a categoria PF/PJ/SUB.' },
   { href: '/app/cadastros/usuarios-bancos', label: 'Usuários nos bancos', hint: 'O login de cada vendedor em cada banco e o certificado; a importação usa o login para achar o vendedor.' },
   { href: '/app/cadastros/documentos-banco', label: 'Documentos por banco', hint: 'O que cada banco e convênio pede de documento: vira o checklist da proposta.' },

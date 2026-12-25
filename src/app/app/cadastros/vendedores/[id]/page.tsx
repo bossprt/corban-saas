@@ -21,9 +21,9 @@ import type { SellerAccount, SellerContact } from '../SellerRows'
 // The seller file is the registration form ("novo" registers a new seller), plus portal access and activation.
 type SignupPayload = { name?: string; tax_id?: string; category?: string; profile?: Record<string, string>; accounts?: Record<string, unknown>[]; contacts?: SellerContact[] }
 
-export default async function SellerPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ pedido?: string }> }) {
+export default async function SellerPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ pedido?: string; unidade?: string }> }) {
   const { id } = await params
-  const { pedido } = await searchParams
+  const { pedido, unidade } = await searchParams
   const isNew = id === 'novo'
   if (!isNew && !isUuid(id)) notFound()
   const { supabase, membership, organization, access } = await requireAppContext()
@@ -98,6 +98,7 @@ export default async function SellerPage({ params, searchParams }: { params: Pro
       account_number: t('account_number'), account_digit: t('account_digit'), pix_key_type: t('pix_key_type'), pix_key: t('pix_key'),
       holder_name: t('holder_name'), holder_document: t('holder_document'), note: t('note'), is_primary: a.primary === true }
   })
+  if (isNew && unidade && !branches?.some(b => b.id === unidade)) return <section><PageHeader title="Novo vendedor" /><Card className="p-5">Unidade indisponível. Volte à lista de filiais e selecione uma unidade ativa.</Card></section>
   const groupOptions = (groups ?? []).filter(g => g.is_active || g.id === s?.commission_group_id).map(g => ({ id: g.id, name: g.name }))
   // Team members with a login (06/10/2026): a seller can be linked to one of them, of any role, instead of a new
   // portal login. Shown to whoever may link (admin, manager).
@@ -147,7 +148,7 @@ export default async function SellerPage({ params, searchParams }: { params: Pro
         {request && <p className="mb-4 rounded-[10px] bg-[#FAEEDA] px-3 py-2 text-sm text-[#854F0B]">Cadastro enviado pelo link. Confira os dados, ajuste o que precisar e clique em Aprovar e cadastrar.</p>}
         <SellerForm key={s ? `${s.id}-${p.updated_at ?? ''}` : request ? request.id : 'novo'} action={saveSeller} seller={values} prefill={prefill} signupId={request?.id}
           accounts={request ? prefillAccounts : (accounts.data ?? []) as SellerAccount[]} contacts={request ? r?.contacts ?? [] : (contacts.data ?? []) as SellerContact[]}
-          groups={groupOptions} companyName={organization.name} branches={branches ?? []} canEdit={canEdit} canSeeBank={canSeeBank} />
+          groups={groupOptions} initialUnit={isNew ? unidade : undefined} companyName={organization.name} branches={branches ?? []} canEdit={canEdit} canSeeBank={canSeeBank} />
       </Card>
 
       {s && (

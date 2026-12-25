@@ -6,7 +6,7 @@ import { requireAppContext } from '@/lib/appContext'
 import { atLeast } from '@/lib/rbac'
 import { classifyDbFeedback, FEEDBACK, feedbackUrl, type FeedbackCode } from '@/lib/feedback'
 import { createMemberLogin } from '@/lib/team.server'
-import { PASSWORD_MAX, PASSWORD_MIN } from '@/lib/team'
+import { isUuid, PASSWORD_MAX, PASSWORD_MIN } from '@/lib/team'
 import { sellerData } from './sellerData'
 import { formatTaxId } from '@/lib/sellers'
 import { searchTerm } from '@/lib/search'
@@ -158,13 +158,17 @@ export async function searchSellers(f:FormData){
   if(!atLeast(ctx.membership.role,'supervisor'))return go('erro:sem_permissao')
   const term=text(f,'q').slice(0,80)
   const status=['ativos','inativos'].includes(text(f,'situacao'))?text(f,'situacao'):''
+  const unit=text(f,'unidade')
+  if(unit&&!isUuid(unit))return go('erro:sem_permissao')
   const digits=term.replace(/\D/g,'')
   if((digits.length===11||digits.length===14)&&!/[a-z]/i.test(term)){
-    const { data }=await ctx.supabase.from('commercial_sellers').select('id').in('tax_id',[digits,formatTaxId(digits)]).limit(1)
+    let query=ctx.supabase.from('commercial_sellers').select('id').eq('organization_id',ctx.membership.organization_id).in('tax_id',[digits,formatTaxId(digits)])
+    if(unit)query=query.eq('branch_id',unit)
+    const { data }=await query.limit(1)
     const id=(data??[])[0]?.id
-    return id?redirect(`${PATH}/${id}`):redirect(feedbackUrl(PATH,'erro:vendedor_cpf_nao_encontrado'))
+    return id?redirect(`${PATH}/${id}`):redirect(feedbackUrl(unit?`${PATH}?unidade=${unit}`:PATH,'erro:vendedor_cpf_nao_encontrado'))
   }
   const q=searchTerm(term)
-  const qs=new URLSearchParams(Object.entries({q:q??'',situacao:status}).filter(([,v])=>v)).toString()
+  const qs=new URLSearchParams(Object.entries({q:q??'',situacao:status,unidade:unit}).filter(([,v])=>v)).toString()
   return redirect(`${PATH}${qs?`?${qs}`:''}`)
 }

@@ -19,7 +19,7 @@ const PAGE = 50
 
 // Sellers: each one belongs to one seller group and is paid by that group's rule. The row opens the seller file.
 // Search and pages (audit 06/11/2026): name or code in ?q= (a CPF/CNPJ is looked up by the search action, never in the URL).
-export default async function SellersPage({ searchParams }: { searchParams: Promise<{ q?: string; situacao?: string; pagina?: string }> }) {
+export default async function SellersPage({ searchParams }: { searchParams: Promise<{ q?: string; situacao?: string; pagina?: string; unidade?: string }> }) {
   const sp = await searchParams
   const q = searchTerm(sp.q)
   const status = sp.situacao === 'ativos' || sp.situacao === 'inativos' ? sp.situacao : ''
@@ -28,9 +28,14 @@ export default async function SellersPage({ searchParams }: { searchParams: Prom
   if (!atLeast(membership.role, 'supervisor')) return <section><PageHeader title="Vendedores" /><Card className="p-5 text-sm text-ink-soft">Sem permissão.</Card></section>
   const canEdit = atLeast(membership.role, 'manager')
   const since = refusedSince()
-  let sellerQuery = supabase.from('commercial_sellers').select('id,code,name,tax_id,seller_category,commission_group_id,is_active,user_id,origin,is_internal', { count: 'exact' })
-    .order('code').range((page - 1) * PAGE, page * PAGE - 1)
+  const units = await supabase.from('organization_branches').select('id,name,branch_type').eq('organization_id', membership.organization_id).eq('is_active', true).order('name')
+  const unitNames = new Map((units.data ?? []).map(u => [u.id, u.branch_type === 'matrix' ? 'Matriz' : u.name]))
+  const unit = sp.unidade ?? ''
+  if (unit && !unitNames.has(unit)) return <section><PageHeader title="Vendedores" /><Card className="p-5"><p role="alert">Unidade indisponível para esta empresa.</p><Link className="text-brand" href="/app/cadastros/vendedores">Limpar filtro</Link></Card></section>
+  let sellerQuery = supabase.from('commercial_sellers').select('id,code,name,tax_id,seller_category,commission_group_id,is_active,user_id,origin,is_internal,branch_id', { count: 'exact' })
+    .eq('organization_id', membership.organization_id).order('code').range((page - 1) * PAGE, page * PAGE - 1)
   if (q) sellerQuery = /^\d{1,9}$/.test(q) ? sellerQuery.or(`code.eq.${Number(q)},name.ilike.%${q}%`) : sellerQuery.ilike('name', `%${q}%`)
+  if (unit) sellerQuery = sellerQuery.eq('branch_id', unit)
   if (status) sellerQuery = sellerQuery.eq('is_active', status === 'ativos')
   const [groups, sellers, requests, refused] = await Promise.all([
     supabase.from('commission_groups').select('id,name'),
@@ -55,7 +60,7 @@ export default async function SellersPage({ searchParams }: { searchParams: Prom
   const docLabel = (t: string) => `${t.length === 11 ? 'CPF' : 'CNPJ'} ${formatTaxId(t)}`
   const total = sellers.count ?? (sellers.data ?? []).length
   const pages = Math.max(1, Math.ceil(total / PAGE))
-  const pageHref = (n: number) => `/app/cadastros/vendedores?${new URLSearchParams(Object.entries({ q: q ?? '', situacao: status, pagina: n > 1 ? String(n) : '' }).filter(([, v]) => v)).toString()}`
+  const pageHref = (n: number) => `/app/cadastros/vendedores?${new URLSearchParams(Object.entries({ q: q ?? '', situacao: status, unidade: unit, pagina: n > 1 ? String(n) : '' }).filter(([, v]) => v)).toString()}`
 
   return (
     <section>
@@ -63,8 +68,9 @@ export default async function SellersPage({ searchParams }: { searchParams: Prom
         title="Vendedores"
         description={<>Cada vendedor pertence a um <Link href="/app/comercial/grupos" className="text-brand hover:text-brand-strong">grupo de vendedores</Link> e recebe pela regra desse grupo.</>}
         actions={canEdit ? <span className="flex flex-wrap gap-2">
+          <ButtonLink href="/app/cadastros/filiais" variant="secondary">Matriz e filiais</ButtonLink>
           <ButtonLink href="/app/cadastros/vendedores/links" variant="secondary"><Link2 size={16} aria-hidden />Links de cadastro</ButtonLink>
-          <ButtonLink href="/app/cadastros/vendedores/novo"><Plus size={16} aria-hidden />Novo vendedor</ButtonLink>
+          <ButtonLink href={unit ? `/app/cadastros/vendedores/novo?unidade=${unit}` : "/app/cadastros/vendedores/novo"}><Plus size={16} aria-hidden />Novo vendedor</ButtonLink>
         </span> : undefined}
       />
       {!!(requests.data ?? []).length && (
@@ -73,7 +79,7 @@ export default async function SellersPage({ searchParams }: { searchParams: Prom
           <div className="mt-3">
             <SignupQueue key={(requests.data ?? []).map(r => r.id).join()} reject={rejectSignup} rows={(requests.data ?? []).map(r => ({
               id: r.id, name: r.name, alreadySeller: docs.has(r.tax_id),
-              detail: `${docLabel(r.tax_id)} · Grupo: ${groupName.get(r.commission_group_id) ?? '—'} · enviado em ${when(r.created_at)}`,
+              detail: `${docLabel(r.tax_id)} · {unitNames.get(s.branch_id ?? '') ?? 'Unidade indisponível'} · Grupo: ${groupName.get(r.commission_group_id) ?? '—'} · enviado em ${when(r.created_at)}`,
             }))} />
           </div>
         </Card>
@@ -96,14 +102,20 @@ export default async function SellersPage({ searchParams }: { searchParams: Prom
           <label className="min-w-[220px] flex-1 text-[13px] font-medium text-ink-soft">Buscar
             <input name="q" defaultValue={q ?? ''} autoComplete="off" maxLength={80} placeholder="Nome, código ou CPF/CNPJ" className="field mt-1.5" />
           </label>
+          {units.error ? <p role="alert">Unidades indisponíveis.</p> : <label className="text-[13px] font-medium text-ink-soft">Unidade
+            <select key={unit} name="unidade" defaultValue={unit} className="field mt-1.5">
+              <option value="">Todas as unidades</option>
+              {Array.from(unitNames, ([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </select>
+          </label>}
           <label className="text-[13px] font-medium text-ink-soft">Situação
             <select name="situacao" defaultValue={status} className="field mt-1.5"><option value="">Todos</option><option value="ativos">Ativos</option><option value="inativos">Inativos</option></select>
           </label>
           <button className="inline-flex h-10 items-center gap-1.5 rounded-[10px] bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-strong"><Search size={15} aria-hidden />Buscar</button>
-          {(q || status) && <Link href="/app/cadastros/vendedores" className="h-10 px-2 text-sm leading-10 text-brand hover:underline">Limpar</Link>}
+          {(q || status || unit) && <Link href="/app/cadastros/vendedores" className="h-10 px-2 text-sm leading-10 text-brand hover:underline">Limpar</Link>}
         </LiveSearch>
         <ul className="mt-3">
-          {!(sellers.data ?? []).length && <li className="border-t border-line px-5 py-4 text-sm text-muted">{q || status ? 'Nenhum vendedor encontrado.' : 'Nenhum vendedor cadastrado.'}</li>}
+          {!(sellers.data ?? []).length && <li className="border-t border-line px-5 py-4 text-sm text-muted">{q || status || unit ? 'Nenhum vendedor encontrado.' : 'Nenhum vendedor cadastrado.'}</li>}
           {(sellers.data ?? []).map(s => {
             const p = profile.get(s.id)
             const incomplete = !s.is_internal && (!p?.phone || !p?.email)
@@ -113,7 +125,7 @@ export default async function SellersPage({ searchParams }: { searchParams: Prom
                   <span className="num w-12 shrink-0 font-mono text-sm text-muted">{sellerCode(s.code)}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-semibold text-ink">{s.name}</span>
-                    <span className="block text-[13px] text-ink-soft">{CATEGORY_LABEL[s.seller_category] ?? s.seller_category} · Grupo: {groupName.get(s.commission_group_id) ?? '—'}{p?.phone ? ` · ${formatPhone(p.phone)}` : ''}</span>
+                    <span className="block text-[13px] text-ink-soft">{CATEGORY_LABEL[s.seller_category] ?? s.seller_category} · {unitNames.get(s.branch_id ?? '') ?? 'Unidade indisponível'} · Grupo: {groupName.get(s.commission_group_id) ?? '—'}{p?.phone ? ` · ${formatPhone(p.phone)}` : ''}</span>
                   </span>
                   <span className="flex items-center gap-2">
                     {originText(s.origin, null) && <Badge tone="neutral">{originText(s.origin, null)}</Badge>}

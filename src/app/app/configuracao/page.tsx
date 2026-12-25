@@ -1,5 +1,4 @@
-import { BranchEditor } from './BranchEditor'
-import { can } from '@/lib/access'
+import { CompanyUnits } from './CompanyUnits'
 import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
 import { Badge, Card, CardHeader, PageHeader } from '@/components/ui'
@@ -10,20 +9,19 @@ import { setupItems } from '@/lib/catalog'
 // Deterministic setup status for the organization admin. Every line comes from real rows; nothing is assumed. The Auth/SMTP setup is shown
 // as what it is: done outside the system, in the Supabase dashboard.
 export default async function ConfigurationPage() {
-  const { supabase, membership, organization, access } = await requireAppContext()
+  const { supabase, membership, organization } = await requireAppContext()
   if (!canManageTeam(membership.role)) return <section>
     <PageHeader title="Configuração" />
     <Card role="alert" className="p-5 text-sm text-ink-soft">A configuração da empresa é restrita aos perfis administrador e gerente.</Card>
   </section>
   const head = { count: 'exact', head: true } as const
-  const [members, routes, versions, stages, orgBanks, orgAgreements, groups, units] = await Promise.all([
+  const [members, routes, versions, stages, orgBanks, orgAgreements, groups] = await Promise.all([
     supabase.from('organization_memberships').select('*', head).eq('status', 'active'),
     supabase.from('organization_product_routes').select('*', head).eq('status', 'active'),
     supabase.from('product_table_versions').select('*', head).eq('status', 'published'),
     supabase.from('operational_stages').select('canonical_state').eq('is_active', true),
     supabase.from('organization_banks').select('*', head).eq('is_active', true), supabase.from('organization_agreements').select('*', head).eq('is_active', true),
     supabase.from('commission_groups').select('*', head).eq('is_active', true),
-    supabase.from('organization_branches').select('id,name,code,branch_type,updated_at').eq('organization_id', membership.organization_id).eq('is_active', true).order('name'),
   ])
   const referenceReady = (orgBanks.count ?? 0) > 0 && (orgAgreements.count ?? 0) > 0
   const items = setupItems({
@@ -57,26 +55,7 @@ export default async function ConfigurationPage() {
       ))}
     </div>
 
-    <Card className="mt-4">
-      <CardHeader title="Empresas e Unidades" />
-      <p className="mt-2 text-sm font-semibold text-ink">{organization.name}</p>
-      {units.error ? <p role="alert">Não foi possível carregar as unidades.</p> : units.data?.length ? (
-        <ul className="mt-3 divide-y divide-line">
-          {units.data.map(unit => <li key={unit.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
-            <div>
-              <span className="font-semibold">{unit.name}</span>
-              <span className="ml-2 text-ink-soft">{unit.code}</span>
-              <span className="ml-2 rounded-lg bg-surface-muted px-2 py-1 text-xs">{unit.branch_type === 'matrix' ? 'Matriz' : 'Filial'}</span>
-            </div>
-            {unit.branch_type === 'branch' && can(access, 'configuracoes.edit') &&
-              <BranchEditor company={membership.organization_id} unit={unit} />}
-          </li>)}
-        </ul>
-      ) : <p>Nenhuma unidade ativa.</p>}
-      {!units.error && can(access, 'configuracoes.create') && <div className="mt-3">
-        <BranchEditor company={membership.organization_id} />
-      </div>}
-    </Card>
+    <CompanyUnits />
 
     <Card className="mt-4">
       <CardHeader title="O que falta configurar" action={<span className="num text-sm text-muted"><strong className="text-ink">{done}</strong> de {items.length} prontos</span>} />
