@@ -28,6 +28,7 @@ export async function saveBranch(company: string, target: { id: string; updated_
   if (result.error) return { error: 'Não foi possível salvar a filial. Confira os dados e tente novamente.' }
   if (!result.data) return { error: 'A filial mudou ou ficou indisponível. Atualize a página antes de continuar.' }
   revalidatePath('/app/configuracao')
+  revalidatePath('/app/cadastros/filiais')
   revalidatePath('/app/cadastros/vendedores', 'layout')
   return { success: target ? 'Filial atualizada.' : 'Filial cadastrada.' }
 }

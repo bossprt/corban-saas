@@ -32,15 +32,15 @@ const address = (v: Partial<SellerValues> | undefined, p: '' | 'business_') => v
 // "Editar cadastro" unlocks it in place. Only name, CPF/CNPJ, mobile and e-mail are required.
 // Registration link (05/11/2026): "public" is the page opened from the link, without the administrator's fields (group,
 // branch, payment, internal); "prefill" opens a new seller with what the link request brought, for approval.
-export function SellerForm({ action, seller, prefill, signupId, mode = 'admin', accounts = [], contacts = [], groups, branches, companyName, canEdit, canSeeBank }: {
+export function SellerForm({ action, seller, prefill, signupId, mode = 'admin', accounts = [], contacts = [], groups, branches, initialUnit, companyName, canEdit, canSeeBank }: {
   action: (f: FormData) => Promise<{ error: string }>
   seller?: SellerValues; prefill?: Partial<SellerValues>; signupId?: string; mode?: 'admin' | 'public'
   accounts?: SellerAccount[]; contacts?: SellerContact[]
-  groups: { id: string; name: string }[]; branches: { id: string; name: string; branch_type: string }[]; companyName?: string
+  groups: { id: string; name: string }[]; branches: { id: string; name: string; branch_type: string }[]; initialUnit?: string; companyName?: string
   canEdit: boolean; canSeeBank: boolean
 }) {
   const matrix = branches.find(b => b.branch_type === 'matrix')
-  const current = seller?.branch_id
+  const current = seller ? seller.branch_id : initialUnit
   const unavailable = current && !branches.some(b => b.id === current)
   const fixed = matrix && branches.length === 1 && !unavailable
   const s = seller
