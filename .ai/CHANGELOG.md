@@ -1304,3 +1304,6 @@ Detalhamento opcional por organização. A ativação adiciona cinco contas de f
 ## Fluxo de caixa de quitações · 2026-12-20
 
 A conta transfer com system_key settlement_balance entra no caixa realizado, previsto e vencido. Ativação individual por conta, sem inferir pelo código 7.3. A abertura já soma baixas bancárias, e a DRE continua excluindo transferências. Testes isolados em tests/security/fin-cash-settlement-contract.sql.
+
+## 2026-12-24 — Visão geral com financeiro privado
+Regra opcional por organização em private.dashboard_finance_owner. A RPC mantém as verificações de acesso e reduz o retorno aos dados operacionais para os demais usuários. Sem regra, permanece o comportamento anterior. Configuração por UUID fora do repositório. Sem mudar os módulos financeiros.

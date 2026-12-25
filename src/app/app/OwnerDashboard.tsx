@@ -8,6 +8,7 @@ import { Donut, Gauge, ProductionChart, SERIES, ShareBar, StackBar, Waterfall } 
 type Supa = Awaited<ReturnType<typeof import('@/lib/appContext').requireAppContext>>['supabase']
 type Totals = { contracts: number; production: number; expected: number; margin: number; sellers: number; received: number }
 type Board = {
+  finance_visible?: false
   period: { from: string; to: string; prev_from: string; prev_to: string; by_month: boolean }
   current: Totals; previous: Totals
   attention: Record<'bank_late' | 'bank_waiting' | 'to_pay', { n: number; amount: number }> & Record<'divergent' | 'no_calc' | 'stale' | 'overdue', { n: number }>
@@ -128,6 +129,7 @@ export async function OwnerDashboard({ supabase, organizationId, organizationNam
   if (error || !board) return <section>{header}<div className={`${panel} p-5 text-sm text-diverged`}>Não foi possível carregar os números agora. Tente de novo em instantes.</div></section>
   void organizationName
 
+  const finance = board.finance_visible !== false
   const { current: cur, previous: prev, attention: at } = board
   const open = (openData ?? { open: 0, rows: [] }) as OpenList
   const openRows = open.rows ?? []
@@ -135,14 +137,16 @@ export async function OwnerDashboard({ supabase, organizationId, organizationNam
   const now = requestTime()
 
   // Pending items: a sentence, the amount when there is one, and the action that solves it.
-  const tasks: { tone: 'danger' | 'warn'; n: number; text: string; value: number | null; action: string; href: string; primary: boolean }[] = [
+  const tasks: { tone: 'danger' | 'warn'; n: number; text: string; value: number | null; action: string; href: string; primary: boolean }[] = (finance ? [
     { tone: 'danger' as const, n: at.bank_late.n, text: `${plural(at.bank_late.n, 'contrato', 'contratos')} com comissão do banco atrasada há mais de 30 dias`, value: at.bank_late.amount, action: 'Cobrar', href: `/app/contratos?repasse=banco&pago_ate=${range.lateUntil}&n=100`, primary: true },
     { tone: 'danger' as const, n: at.overdue.n, text: `${plural(at.overdue.n, 'contrato parado', 'contratos parados')} além do prazo da etapa`, value: null, action: 'Ver contratos', href: '/app/propostas?atrasado=1', primary: false },
     { tone: 'warn' as const, n: at.to_pay.n, text: `Repasse a pagar para ${plural(at.to_pay.n, 'vendedor', 'vendedores')}`, value: at.to_pay.amount, action: 'Pagar', href: '/app/repasse#pagar', primary: true },
     { tone: 'warn' as const, n: at.divergent.n, text: `${plural(at.divergent.n, 'comissão do banco diferente', 'comissões do banco diferentes')} do previsto`, value: null, action: 'Conferir', href: '/app/contratos?repasse=divergente&n=100', primary: false },
     { tone: 'warn' as const, n: at.no_calc.n, text: `${plural(at.no_calc.n, 'contrato pago', 'contratos pagos')} sem comissão calculada`, value: null, action: 'Calcular', href: '/app/contratos?comissao=pendente&situacao=paid&n=100', primary: false },
     { tone: 'warn' as const, n: at.stale.n, text: `${plural(at.stale.n, 'comissão desatualizada', 'comissões desatualizadas')} (vendedor ou grupo mudou)`, value: null, action: 'Recalcular', href: '/app/contratos?desatualizado=1&n=100', primary: false },
-  ].filter(t => t.n > 0)
+  ] : [
+    { tone: 'danger' as const, n: at.overdue.n, text: `${plural(at.overdue.n, 'contrato parado', 'contratos parados')} além do prazo da etapa`, value: null, action: 'Ver contratos', href: '/app/propostas?atrasado=1', primary: false },
+  ]).filter(t => t.n > 0)
 
   // The statement. costs = expected − sellers − margin (tax, IR, supervisor, manager), as owner_dashboard defines margin.
   const expected = R(cur.expected)
@@ -191,7 +195,7 @@ export async function OwnerDashboard({ supabase, organizationId, organizationNam
 
   const isNewCompany = cur.contracts === 0 && prev.contracts === 0 && openTotal === 0 && board.sellers.length === 0
 
-  if (isNewCompany) return (
+  if (isNewCompany && finance) return (
     <section>
       {header}
       <div className={`${panel} max-w-xl p-5`}>
@@ -216,7 +220,7 @@ export async function OwnerDashboard({ supabase, organizationId, organizationNam
 
       {tasks.length === 0 ? (
         <p className={`${panel} mb-5 flex items-center justify-between gap-3 px-5 py-4 text-sm text-muted`}>
-          Nada fora do normal no dinheiro e nos contratos.
+          {finance ? 'Nada fora do normal no dinheiro e nos contratos.' : 'Nenhum contrato atrasado.'}
           <Link href={allAlertsHref} className={linkCls}>Ver leads e tarefas</Link>
         </p>
       ) : (
@@ -237,7 +241,7 @@ export async function OwnerDashboard({ supabase, organizationId, organizationNam
         </div>
       )}
 
-      <div className="mb-5 grid gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className={finance ? "mb-5 grid gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" : "mb-5"}>
         <section className={panel} aria-labelledby="t-producao">
           <PanelHead id="t-producao" title="Produção do período" right={<Link href={paidLink()} className={linkCls}>Ver contratos pagos</Link>} />
           <div className="flex flex-wrap items-end gap-x-10 gap-y-2 px-5 pt-2">
@@ -265,7 +269,7 @@ export async function OwnerDashboard({ supabase, organizationId, organizationNam
           </div>
         </section>
 
-        <section className={panel} aria-labelledby="t-bancos-comissao">
+        {finance && <section className={panel} aria-labelledby="t-bancos-comissao">
           <PanelHead id="t-bancos-comissao" title="Comissão por banco" right={<span className="text-[13px] text-muted">prevista</span>} />
           {bankRows.length === 0 ? <p className="px-5 py-10 text-center text-sm text-muted">Sem produção paga neste período.</p> : (
             <div className="flex flex-col gap-4 px-5 pb-4 pt-4">
@@ -280,10 +284,10 @@ export async function OwnerDashboard({ supabase, organizationId, organizationNam
               ))}</div>
             </div>
           )}
-        </section>
+        </section>}
       </div>
 
-      <div className="mb-5 grid gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      {finance && <div className="mb-5 grid gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <section className={panel} aria-labelledby="t-resultado">
           <PanelHead id="t-resultado" title="Resultado do período" right={<Link href={paidLink()} className={linkCls}>Ver contratos</Link>} />
           <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-1.5 text-[13.5px] text-ink-soft">
@@ -319,7 +323,7 @@ export async function OwnerDashboard({ supabase, organizationId, organizationNam
             </div>
           )}
         </section>
-      </div>
+      </div>}
 
       <div className="mb-5 grid gap-5 xl:grid-cols-2">
         <section className={panel} aria-labelledby="t-esteira">
@@ -371,13 +375,13 @@ export async function OwnerDashboard({ supabase, organizationId, organizationNam
         </section>
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-2">
+      <div className={finance ? "grid gap-5 xl:grid-cols-2" : "grid"}>
         <section className={panel} aria-labelledby="t-vendedores">
-          <PanelHead id="t-vendedores" title="Vendedores no período" right={<Link href="/app/repasse" className={linkCls}>Ver repasse</Link>} />
+          <PanelHead id="t-vendedores" title="Vendedores no período" right={finance && <Link href="/app/repasse" className={linkCls}>Ver repasse</Link>} />
           {board.sellers.length === 0 ? <p className="px-5 py-10 text-center text-sm text-muted">Sem produção paga neste período.</p> : (
             <div className="overflow-x-auto px-5 pb-3 pt-3">
               <table className="w-full border-collapse text-[13.5px] text-ink">
-                <thead><tr><th className={`${th} text-left`}>Vendedor</th><th className={`${th} text-right`}>Produção</th><th className={`${th} hidden w-[28%] pl-4 text-left md:table-cell`}>Participação</th><th className={`${th} text-right`}>Recebe</th></tr></thead>
+                <thead><tr><th className={`${th} text-left`}>Vendedor</th><th className={`${th} text-right`}>Produção</th><th className={`${th} hidden w-[28%] pl-4 text-left md:table-cell`}>Participação</th>{finance && <th className={`${th} text-right`}>Recebe</th>}</tr></thead>
                 <tbody>{board.sellers.map(s => {
                   const share = isZero(sellerTotal) ? ZERO : mul(div(R(s.production), sellerTotal), R(100))
                   return (
@@ -385,7 +389,7 @@ export async function OwnerDashboard({ supabase, organizationId, organizationNam
                       <td className={`${td} pr-3`}><Link href={paidLink({ vendedor: s.id ?? 'none' })} className={`font-semibold ${rowLink}`}>{s.name}</Link> <span className="text-[12px] text-muted">{plural(s.contracts, 'contrato', 'contratos')}</span></td>
                       <td className={`${td} text-right`}><Money v={s.production} /></td>
                       <td className={`${td} hidden pl-4 md:table-cell`}><span className="flex items-center gap-2"><ShareBar pct={px(share)} /><span className="w-11 shrink-0 text-right text-[12.5px] text-muted">{toDecimalString(share, 1).replace('.', ',')}%</span></span></td>
-                      <td className={`${td} text-right text-ink-soft`}><Money v={s.payable} /></td>
+                      {finance && <td className={`${td} text-right text-ink-soft`}><Money v={s.payable} /></td>}
                     </tr>
                   )
                 })}</tbody>
@@ -393,7 +397,7 @@ export async function OwnerDashboard({ supabase, organizationId, organizationNam
             </div>
           )}
         </section>
-        <section className={panel} aria-labelledby="t-bancos">
+        {finance && <section className={panel} aria-labelledby="t-bancos">
           <PanelHead id="t-bancos" title="Bancos no período" right={<Link href="/app/financeiro" className={linkCls}>Ver financeiro</Link>} />
           {board.banks.length === 0 ? <p className="px-5 py-10 text-center text-sm text-muted">Sem produção paga neste período.</p> : (
             <div className="overflow-x-auto px-5 pb-3 pt-3">
@@ -410,9 +414,9 @@ export async function OwnerDashboard({ supabase, organizationId, organizationNam
               </table>
             </div>
           )}
-        </section>
+        </section>}
       </div>
-      <p className="mt-6 text-xs text-muted">Calculado na hora a partir dos contratos, recebimentos e repasses do Corban. Toque em qualquer número para ver os contratos por trás dele.</p>
+      {finance && <p className="mt-6 text-xs text-muted">Calculado na hora a partir dos contratos, recebimentos e repasses do Corban. Toque em qualquer número para ver os contratos por trás dele.</p>}
     </section>
   )
 }

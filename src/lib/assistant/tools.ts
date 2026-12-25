@@ -226,7 +226,8 @@ async function resumoFinanceiro(ctx: ToolCtx, input: Record<string, unknown>): P
   if ((Date.parse(ate) - Date.parse(de)) / 86_400_000 > 400) return { data: { erro: 'periodo_longo', explicacao: 'O período vai até 400 dias.' }, links: [] }
   const { data, error } = await ctx.db.rpc('owner_dashboard', { p_org: ctx.org, p_from: de, p_to: ate, p_prev_from: null, p_prev_to: null })
   if (error) return { data: { erro: permissionError(error.message) ? 'sem_permissao' : 'falha_consulta' }, links: [] }
-  const d = (data ?? {}) as { current?: Record<string, unknown>; banks?: Record<string, unknown>[] }
+  const d = (data ?? {}) as { finance_visible?: false; current?: Record<string, unknown>; banks?: Record<string, unknown>[] }
+  if (d.finance_visible === false) return { data: { erro: 'sem_permissao' }, links: [] }
   const c = d.current ?? {}
   const money = (v: unknown) => (v === null || v === undefined ? '0' : String(v))
   return {
