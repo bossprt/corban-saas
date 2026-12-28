@@ -2145,3 +2145,9 @@ Regra opcional por organização em private.dashboard_finance_owner. A RPC mant�
 
 ## 24/12/2026 — Matriz e filiais
 Cadastro compartilhado com Configuração. Filtro de unidade na busca de vendedores, paginação e cadastro contextual. Preserva a matriz padrão e as permissões atuais. Sem migração de dados.
+
+## 27/12/2026 — Consulta PROSESP pela Mel
+Integração local sobre 53b3f9f, reaproveitando a implementação de 12/12. ADR-0079. A rota de consulta e a migração
+20261227210000 passaram nos testes locais com dados fictícios. Sem publicação ou chave real. Próximos passos com
+aprovação do dono em `docs/integracoes/mel-contratos-prosesp.md`. Manter o atendimento desligado durante a validação.
+As verificações gerais de permissões anônimas e de fuso também falham na base anterior em memória. Conferir em Supabase local.

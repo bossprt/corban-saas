@@ -7,7 +7,7 @@ import { formatDateTimeSP } from '@/lib/dates'
 
 const when = (iso: string | null) => (iso ? formatDateTimeSP(iso) : '—')
 const code = 'font-mono text-[13px]'
-const SCOPE_LABEL: Record<string, string> = { 'leads.write': 'Leads', 'contracts.write': 'Contratos', 'proofs.write': 'Comprovantes' }
+const SCOPE_LABEL: Record<string, string> = { 'leads.write': 'Leads', 'contracts.write': 'Contratos', 'proofs.write': 'Comprovantes', 'contracts.read': 'Consulta' }
 
 export default async function ApiSettingsPage() {
   const { supabase, membership, modules } = await requireAppContext()
@@ -19,7 +19,7 @@ export default async function ApiSettingsPage() {
 
   return (
     <section>
-      <PageHeader title="API" description="Chaves para outros sistemas enviarem leads, contratos ou comprovantes de Pix à sua empresa (por exemplo, o DeskcommCRM ou o NASP). Cada chave vale só para esta empresa." />
+      <PageHeader title="API" description="Chaves para outros sistemas enviarem leads, contratos ou comprovantes de Pix à sua empresa, ou consultarem contratos (por exemplo, o DeskcommCRM ou o NASP). Cada chave vale só para esta empresa." />
       {!apiOn && <p className="mb-4 rounded-lg bg-[#FEF3C7] px-4 py-3 text-sm text-[#92400E]">O módulo API está desligado no seu plano. As chaves existem, mas as chamadas são recusadas.</p>}
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -34,6 +34,7 @@ export default async function ApiSettingsPage() {
             <p>Repetir a mesma <code className={code}>external_ref</code> devolve o mesmo lead. Um lead aberto com o mesmo telefone também não é duplicado.</p>
             <p>Contratos: <code className={code}>POST /api/v1/contracts</code> com uma chave de uso Contratos. A chave age como o administrador que a criou: se ele deixar de ser administrador, a chave para.</p>
             <p>Comprovantes: a chave de uso Comprovantes só serve para o leitor de e-mails do banco, na baixa automática. Ela não lê nem altera mais nada.</p>
+            <p>Consulta de contratos: <code className={code}>POST /api/v1/contracts/lookup</code> com uma chave de uso Consulta. Só lê os contratos PROSESP do CPF perguntado, e cada consulta fica registrada.</p>
             <p>Descrição completa: <a className="text-brand underline" href="/api/v1/openapi.json">/api/v1/openapi.json</a></p>
           </CardBody>
         </Card>

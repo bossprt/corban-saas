@@ -1,5 +1,10 @@
 # CHANGELOG — CORBAN ENTERPRISE
 
+## 27/12/2026 — Em preparação
+
+- Consulta PROSESP por CPF pela API v1 para atendimento, com chave exclusiva por empresa, registro de acesso e revisão humana em caso de dúvida. ADR-0079.
+- Pagamento com data futura exige revisão. Resposta inconsistente do banco interrompe a consulta.
+
 Todas as mudanças notáveis deste projeto são documentadas aqui.
 
 **Formato:** [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
