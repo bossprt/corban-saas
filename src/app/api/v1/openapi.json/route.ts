@@ -140,6 +140,54 @@ const spec = {
         },
       },
     },
+    '/contracts/lookup': {
+      post: {
+        summary: 'Consultar contratos PROSESP de um cliente (só leitura)',
+        description: 'Chave com uso "Consulta". O CPF vai no corpo, nunca no endereço, e cada consulta fica registrada. Devolve os contratos PROSESP pagos que ainda estão dentro do prazo, calculado pela data. Quando não dá para afirmar, devolve revisar e uma pessoa olha.',
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['cpf'], properties: { cpf: { type: 'string', pattern: '^[0-9]{11}$' } } } } } },
+        responses: {
+          '200': {
+            description: 'achou e contratos, ou revisar',
+            content: {
+              'application/json': {
+                schema: {
+                  oneOf: [
+                    {
+                      type: 'object',
+                      required: ['achou', 'contratos'],
+                      properties: {
+                        achou: { type: 'boolean' },
+                        contratos: {
+                          type: 'array',
+                          items: {
+                            type: 'object',
+                            properties: {
+                              consignataria: { type: 'string', enum: ['PROSESP'] },
+                              valorLiberado: { type: 'number', description: 'Valor bruto do contrato.' },
+                              mensalidade: { type: 'null', description: 'O Corban não registra a mensalidade.' },
+                              prazo: { type: 'integer' },
+                              dataContrato: { type: 'string', format: 'date', description: 'Dia do pagamento ao cliente.' },
+                            },
+                          },
+                        },
+                      },
+                    },
+                    { type: 'object', required: ['revisar'], properties: { revisar: { type: 'string', enum: ['banco_nao_configurado', 'proposta_em_andamento', 'fim_incerto', 'contrato_legado', 'dados_incompletos', 'estorno'] } } },
+                  ],
+                },
+              },
+            },
+          },
+          '400': { description: 'JSON inválido' },
+          '401': { description: 'Chave inválida ou revogada' },
+          '402': { description: 'Mensalidade em atraso' },
+          '403': { description: 'Chave sem escopo, módulo desligado ou dono da chave não é mais administrador' },
+          '422': { description: 'CPF inválido (invalid_cpf)', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+          '429': { description: 'Limite de chamadas por minuto atingido' },
+          '503': { description: 'Corban indisponível: tente de novo' },
+        },
+      },
+    },
     '/payment-proofs': {
       post: {
         summary: 'Enviar comprovantes de Pix',

@@ -1,0 +1,22 @@
+{
+  "_": "Formato combinado entre o Corban (POST /api/v1/contracts/lookup) e a plataforma de disparo, que tem uma cópia igual em tests/fixtures/mel-contratos-prosesp-formato.json. Dados fictícios. Mudou num, copie para o outro.",
+  "casos": [
+    {
+      "nome": "dois contratos ativos",
+      "resposta": {
+        "achou": true,
+        "contratos": [
+          { "consignataria": "PROSESP", "valorLiberado": 1500.5, "mensalidade": null, "prazo": 6, "dataContrato": "2026-10-15" },
+          { "consignataria": "PROSESP", "valorLiberado": 500, "mensalidade": null, "prazo": 12, "dataContrato": "2026-12-10" }
+        ]
+      }
+    },
+    { "nome": "nenhum contrato ainda em desconto", "resposta": { "achou": false, "contratos": [] } },
+    { "nome": "empresa sem o banco PROSESP", "resposta": { "revisar": "banco_nao_configurado" } },
+    { "nome": "proposta em andamento", "resposta": { "revisar": "proposta_em_andamento" } },
+    { "nome": "ultimo desconto neste mes ou no anterior", "resposta": { "revisar": "fim_incerto" } },
+    { "nome": "contrato da base antiga", "resposta": { "revisar": "contrato_legado" } },
+    { "nome": "dado obrigatorio faltando", "resposta": { "revisar": "dados_incompletos" } },
+    { "nome": "estorno em contrato ativo", "resposta": { "revisar": "estorno" } }
+  ]
+}

@@ -17,6 +17,7 @@ export function CreateKeyForm() {
             <option value="leads.write">Leads (CRM, site)</option>
             <option value="contracts.write">Contratos (sistema do banco)</option>
             <option value="proofs.write">Comprovantes (baixa automática)</option>
+            <option value="contracts.read">Consulta de contratos (atendimento)</option>
           </select>
         </label>
         <Button type="submit" disabled={pending}>{pending ? 'Criando...' : 'Criar chave'}</Button>

@@ -686,3 +686,11 @@ A conta transfer com system_key settlement_balance entra no caixa realizado, pre
 
 ## 2026-12-24 — Visão geral com financeiro privado
 Regra opcional por organização em private.dashboard_finance_owner. A RPC mantém as verificações de acesso e reduz o retorno aos dados operacionais para os demais usuários. Sem regra, permanece o comportamento anterior. Configuração por UUID fora do repositório. Sem mudar os módulos financeiros.
+
+## ADR-0079 - Consulta de contratos pela API: só leitura, pela data, na dúvida uma pessoa
+- **Data:** 12/12/2026 - **Status:** aceita (dono: a PROSESP é consultada pelo Corban; "ativo" calculado pela data e pelo prazo; vale o valor bruto do contrato). Ainda não publicada.
+- **Contexto:** a Mel (atendimento por WhatsApp, outro sistema) precisa saber o que o cliente ainda paga na PROSESP antes de simular. O Corban não registra quitação, parcelas pagas nem atraso; todos os empréstimos ainda em desconto estão lançados (dono).
+- **Decisão:** `public.api_lookup_contracts` (só `service_role`), chave com escopo `contracts.read` exclusivo, empresa sempre a da chave. Ativo = pago e dentro do prazo contado do pagamento (1º desconto no mês seguinte, ou no mesmo se pago no dia 1 ou 2), mês do Acre. Valor = bruto (`requested_amount`), sem cair para o líquido.
+- **Na dúvida:** `revisar` em vez de lista (banco não cadastrado, proposta aberta, estorno, dado faltando, fim no mês passado ou neste, contrato da base antiga da PROSESP ou sem banco). Nunca "sem contratos" quando pode haver.
+- **Registro:** `sensitive_access_log` ganhou `subject_cpf` e `purpose` (tipo `api_contract_lookup`, `subject_id` = chave).
+- **Limites aceitos:** contrato quitado antes do prazo aparece como ativo; a PROSESP é reconhecida pelo nome do banco ou da tabela.
